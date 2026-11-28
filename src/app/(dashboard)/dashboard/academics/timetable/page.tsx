@@ -11,6 +11,7 @@ import {
 import TimetableGrid from "@/components/Academics/TimetableGrid";
 import { getAcademicsTrail } from "@/lib/dashboard-nav";
 import prisma from "@/lib/dbClient/prisma";
+import { resolveCurrentYear } from "@/lib/academicYear";
 import { parseRoleNames } from "@/lib/auth/permissions";
 import { requirePermission } from "@/server/guards";
 
@@ -36,10 +37,15 @@ const TimetablePage = async ({ searchParams }: PageProps) => {
   const raw = await searchParams;
   const years = await prisma.academicYear.findMany({
     orderBy: [{ name: "asc" }],
-    select: { id: true, name: true, status: true },
+    select: {
+      endDate: true,
+      id: true,
+      name: true,
+      startDate: true,
+      status: true,
+    },
   });
-  const currentYear =
-    years.find((year) => year.status === "CURRENT") ?? years[0] ?? null;
+  const currentYear = resolveCurrentYear(years) ?? years[0] ?? null;
   const yearId = firstParam(raw.yearId) || currentYear?.id || "all";
   const classes = await prisma.schoolClass.findMany({
     orderBy: [{ order: "asc" }],

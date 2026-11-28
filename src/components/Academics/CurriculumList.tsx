@@ -1225,7 +1225,15 @@ const LockedEditDialog = ({
   );
 };
 
-const MoveButtons = ({ unit }: { unit: CurriculumRow }) => {
+const MoveButtons = ({
+  isFirst,
+  isLast,
+  unit,
+}: {
+  isFirst: boolean;
+  isLast: boolean;
+  unit: CurriculumRow;
+}) => {
   const router = useRouter();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -1252,26 +1260,32 @@ const MoveButtons = ({ unit }: { unit: CurriculumRow }) => {
   return (
     <div className="flex items-center gap-1">
       <Button
-        disabled={!unit.canWrite || busy}
+        disabled={!unit.canWrite || busy || isFirst}
         size="sm"
         type="button"
         variant="outline"
         onClick={() => move("up")}
         aria-label={`Move ${unit.title} earlier`}
         title={
-          unit.canWrite ? "Move earlier in teaching order" : "Principal only"
+          !unit.canWrite ? "Principal only"
+          : isFirst ?
+            "Already at the top"
+          : "Move earlier in teaching order"
         }>
         Up
       </Button>
       <Button
-        disabled={!unit.canWrite || busy}
+        disabled={!unit.canWrite || busy || isLast}
         size="sm"
         type="button"
         variant="outline"
         onClick={() => move("down")}
         aria-label={`Move ${unit.title} later`}
         title={
-          unit.canWrite ? "Move later in teaching order" : "Principal only"
+          !unit.canWrite ? "Principal only"
+          : isLast ?
+            "Already at the bottom"
+          : "Move later in teaching order"
         }>
         Down
       </Button>
@@ -1291,12 +1305,14 @@ const SortableUnitRow = ({
   dialogData,
   index,
   principalCount,
+  total,
   unit,
 }: {
   canReorder: boolean;
   dialogData: DialogData;
   index: number;
   principalCount: number;
+  total: number;
   unit: CurriculumRow;
 }) => {
   const {
@@ -1351,7 +1367,11 @@ const SortableUnitRow = ({
           />
         </div>
       : <div className="flex shrink-0 items-center gap-1">
-          <MoveButtons unit={unit} />
+          <MoveButtons
+            isFirst={index === 0}
+            isLast={index >= total - 1}
+            unit={unit}
+          />
           <CurriculumUnitDialog
             canWrite={unit.canWrite}
             dialogData={dialogData}
@@ -1494,6 +1514,7 @@ const GroupCard = ({
                   dialogData={dialogData}
                   index={index}
                   principalCount={principalCount}
+                  total={items.length}
                   unit={{
                     ...unit,
                     canRequest,

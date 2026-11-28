@@ -93,7 +93,13 @@ export type ExamPaperRow = {
   subjectName: string;
 };
 
-type Option = { id: string; name: string };
+type Option = {
+  endDate?: string | Date;
+  id: string;
+  name: string;
+  startDate?: string | Date;
+  status?: string;
+};
 type ClassOption = { id: string; name: string; order: number };
 type StreamOption = { classId: string; id: string; name: string };
 type SubjectOption = { code: string; id: string; name: string };
@@ -208,7 +214,7 @@ const ExamDialog = ({
             <DialogTitle>{isEdit ? "Edit exam" : "New exam"}</DialogTitle>
             <DialogDescription>
               School-wide when class stays blank. Papers carry their own class
-              plus subject.
+              and subject.
             </DialogDescription>
           </DialogHeader>
           <form
@@ -463,6 +469,12 @@ const StatusButton = ({ exam }: { exam: ExamRow }) => {
           </>
         : `To ${next}`}
       </Button>
+      {next === "FINALIZED" ?
+        <p className="text-muted-foreground text-xs">
+          Finalize needs APPROVED marks in every paper and today on or after end
+          date.
+        </p>
+      : null}
       {error ?
         <p
           role="alert"
@@ -609,7 +621,7 @@ const PaperDialog = ({
           <DialogHeader>
             <DialogTitle>{isEdit ? "Edit paper" : "New paper"}</DialogTitle>
             <DialogDescription>
-              {exam.nameLabel} plus {exam.yearName}. Date must sit inside exam
+              {exam.nameLabel}, {exam.yearName}. Date must sit inside exam
               dates.
             </DialogDescription>
           </DialogHeader>
@@ -1031,7 +1043,7 @@ const ComponentsDialog = ({
             ))}
             <p className="text-muted-foreground text-xs">
               Leave unused rows on None. Each kind once. Example Class 10
-              Science 100 equals theory 70 plus practical 30.
+              Science 100 equals theory 70 and practical 30.
             </p>
             {errors.root ?
               <p
@@ -1081,7 +1093,7 @@ const getExamColumns = (options: {
         <div className="flex flex-col gap-1">
           <span className="font-medium">{getValue()}</span>
           <span className="text-muted-foreground text-xs">
-            {row.original.yearName} plus {row.original.className} plus{" "}
+            {row.original.yearName}, {row.original.className},{" "}
             {row.original.streamName}
           </span>
         </div>
@@ -1231,7 +1243,7 @@ const ExamsList = ({
         <CardContent className="sm:flex-row sm:items-end sm:gap-4">
           <div className="flex flex-1 flex-col gap-2">
             <p className="text-muted-foreground text-sm">
-              Setup uses manage exams. Lock plus finalize uses finalize exams.
+              Setup uses manage exams. Lock and finalize uses finalize exams.
               Moves go one step forward only. Papers freeze on lock.
             </p>
             <div className="flex flex-wrap gap-2">
@@ -1268,12 +1280,11 @@ const ExamsList = ({
                 <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
                   <div className="flex flex-col">
                     <span className="font-medium">
-                      {exam.nameLabel} plus {exam.yearName}
+                      {exam.nameLabel}, {exam.yearName}
                     </span>
                     <span className="text-muted-foreground text-sm">
-                      {exam.className} plus {exam.streamName} plus{" "}
-                      {exam.startDate} to {exam.endDate} plus {exam.status} plus{" "}
-                      {exam.paperCount} papers
+                      {exam.className}, {exam.streamName}, {exam.startDate} to{" "}
+                      {exam.endDate}, {exam.status}, {exam.paperCount} papers
                     </span>
                   </div>
                   <div className="flex flex-wrap items-center gap-2">
@@ -1302,21 +1313,21 @@ const ExamsList = ({
                         className="flex flex-col gap-2 rounded-xl border px-3 py-2.5 sm:flex-row sm:items-center sm:justify-between">
                         <div className="flex flex-col">
                           <span className="font-medium">
-                            {paper.subjectName} plus {paper.className}
+                            {paper.subjectName}, {paper.className}
                           </span>
                           <span className="text-muted-foreground text-sm">
-                            {paper.date} plus max {paper.maxMarks} pass{" "}
-                            {paper.passMarks} plus {paper.durationMin} min
+                            {paper.date}, max {paper.maxMarks} pass{" "}
+                            {paper.passMarks}, {paper.durationMin} min
                             {paper.components.length > 0 ?
-                              ` plus ${paper.components
+                              `, ${paper.components
                                 .map(
                                   (component) =>
                                     `${component.kind} ${component.maxMarks}/${component.passMarks}`,
                                 )
                                 .join(", ")}`
-                            : " plus no components"}
+                            : ", no components"}
                             {holidayDates.includes(paper.date) ?
-                              " plus holiday hint"
+                              ", holiday hint"
                             : ""}
                           </span>
                         </div>

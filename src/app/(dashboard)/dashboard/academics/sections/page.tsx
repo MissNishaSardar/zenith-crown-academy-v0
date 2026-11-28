@@ -5,6 +5,7 @@ import PageHeader from "@/components/Layout/PageHeader";
 import SectionsDataTable from "@/components/Academics/SectionsDataTable";
 import { getAcademicsTrail } from "@/lib/dashboard-nav";
 import prisma from "@/lib/dbClient/prisma";
+import { resolveCurrentYear } from "@/lib/academicYear";
 import { requirePermission } from "@/server/guards";
 
 export const metadata: Metadata = {
@@ -45,10 +46,15 @@ const SectionsPage = async ({ searchParams }: PageProps) => {
 
   const years = await prisma.academicYear.findMany({
     orderBy: [{ name: "asc" }],
-    select: { id: true, name: true, status: true },
+    select: {
+      endDate: true,
+      id: true,
+      name: true,
+      startDate: true,
+      status: true,
+    },
   });
-  const currentYear =
-    years.find((year) => year.status === "CURRENT") ?? years[0] ?? null;
+  const currentYear = resolveCurrentYear(years) ?? years[0] ?? null;
   const yearId = yearParam || currentYear?.id || "all";
   const where: { AND?: object[] } = {};
   const clauses: object[] = [];
@@ -115,14 +121,14 @@ const SectionsPage = async ({ searchParams }: PageProps) => {
     date: day.date.toISOString().slice(0, 10),
     id: day.id,
     note: day.note ?? "",
-    type: day.type.replace("_", " "),
+    type: day.type.replaceAll("_", " "),
   }));
 
   return (
     <div className="flex flex-1 flex-col gap-6">
       <BreadcrumbTrail items={getAcademicsTrail("Sections")} />
       <PageHeader
-        subtitle="Sections per year and class plus the working day calendar"
+        subtitle="Sections per year and class and the working day calendar"
         title="Sections"
       />
       <SectionsDataTable

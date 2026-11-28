@@ -73,7 +73,13 @@ const AssignmentsPage = async ({ searchParams }: PageProps) => {
 
   const years = await prisma.academicYear.findMany({
     orderBy: [{ name: "asc" }],
-    select: { id: true, name: true, status: true },
+    select: {
+      endDate: true,
+      id: true,
+      name: true,
+      startDate: true,
+      status: true,
+    },
   });
   const classes = await prisma.schoolClass.findMany({
     orderBy: [{ order: "asc" }],

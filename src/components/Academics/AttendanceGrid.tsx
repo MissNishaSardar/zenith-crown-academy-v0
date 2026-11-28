@@ -26,6 +26,7 @@ import {
   TableRow,
 } from "@/components/shadcnui/table";
 import { withMinimumLoad } from "@/lib/auth/withMinimumLoad";
+import { notifyError, notifySuccess } from "@/lib/toast";
 import { attendanceMarkSchema, type attendanceMarkType } from "@/lib/zodSchema";
 import {
   getAttendanceDay,
@@ -45,8 +46,10 @@ export type AttendanceGridRow = {
 type AttendanceGridProps = {
   classId: string;
   date: string;
+  defaultWarning?: string | null | undefined;
   holidayLabel: string | null;
   initialRows: AttendanceGridRow[];
+  isWeekendFallback?: boolean | undefined;
   sectionId: string;
   yearId: string;
 };
@@ -130,18 +133,20 @@ const statusOptions = ["PRESENT", "ABSENT", "LATE", "EXCUSED"] as const;
 
 const toDayDiff = (target: string): number => {
   const today = new Date();
-  today.setHours(0, 0, 0, 0);
-  const targetDate = new Date(`${target}T00:00:00`);
+  today.setUTCHours(0, 0, 0, 0);
+  const targetDate = new Date(`${target}T00:00:00Z`);
   if (Number.isNaN(targetDate.getTime())) return 0;
-  targetDate.setHours(0, 0, 0, 0);
+  targetDate.setUTCHours(0, 0, 0, 0);
   return Math.floor((today.getTime() - targetDate.getTime()) / 86400000);
 };
 
 const AttendanceGrid = ({
   classId,
   date,
+  defaultWarning,
   holidayLabel,
   initialRows,
+  isWeekendFallback,
   sectionId,
   yearId,
 }: AttendanceGridProps) => {
@@ -153,6 +158,17 @@ const AttendanceGrid = ({
 
   const diff = useMemo(() => toDayDiff(date), [date]);
   const isBackdate = diff > 7;
+  const weekendState = useMemo(() => {
+    const target = new Date(`${date}T00:00:00Z`);
+    if (Number.isNaN(target.getTime()))
+      return { blocked: false, weekend: false };
+    const weekday = target.getUTCDay();
+    const weekend = weekday === 0 || weekday === 6;
+    const workingSaturday =
+      (holidayLabel ?? "").replace(/ /g, "_") === "WORKING_SATURDAY";
+    return { blocked: weekend && !workingSaturday, weekend };
+  }, [date, holidayLabel]);
+  const weekendBlocked = weekendState.blocked;
 
   const {
     control,
@@ -248,14 +264,16 @@ const AttendanceGrid = ({
     }
     const result = await withMinimumLoad(markAttendanceDay(parsed.data));
     if (!result.ok) {
-      setRootError(
+      const message =
         result.errors.date ??
-          result.errors.root ??
-          "Could not save attendance.",
-      );
+        result.errors.root ??
+        "Could not save attendance.";
+      setRootError(message);
+      notifyError(message);
       return;
     }
     setSaved(true);
+    notifySuccess("Attendance saved.");
     await reloadDay();
   };
 
@@ -283,13 +301,14 @@ const AttendanceGrid = ({
   const onRequestException = async (values: ExceptionFormValues) => {
     setExceptionMessage(null);
     const denominator = Number(values.denominator.trim());
-    const rate = Number(values.rateHundredths.trim());
+    const percent = Number(values.rateHundredths.trim());
     const result = await withMinimumLoad(
       requestAttendanceException({
         classId,
         denominator: Number.isFinite(denominator) ? Math.trunc(denominator) : 0,
         examTerm: values.examTerm.trim(),
-        rateHundredths: Number.isFinite(rate) ? Math.trunc(rate) : 0,
+        rateHundredths:
+          Number.isFinite(percent) ? Math.round(percent * 100) : 0,
         reason: values.reason.trim(),
         studentId: values.studentId,
         yearId,
@@ -306,6 +325,21 @@ const AttendanceGrid = ({
 
   return (
     <div className="flex flex-col gap-4">
+      {defaultWarning ?
+        <Alert>
+          <AlertDescription>{defaultWarning}</AlertDescription>
+        </Alert>
+      : null}
+      {weekendBlocked ?
+        <Alert>
+          <AlertDescription>
+            {isWeekendFallback ?
+              "Weekend date. Save stays disabled unless a working Saturday is marked for this year."
+            : "This date falls on a weekend. Save stays disabled unless a working Saturday is marked for this year."
+            }
+          </AlertDescription>
+        </Alert>
+      : null}
       {holidayLabel ?
         <Alert>
           <AlertDescription>
@@ -497,7 +531,12 @@ const AttendanceGrid = ({
         <div className="mt-4 flex flex-wrap gap-3">
           <Button
             type="submit"
-            disabled={!isDirty || isSubmitting || initialRows.length === 0}>
+            disabled={
+              !isDirty ||
+              isSubmitting ||
+              initialRows.length === 0 ||
+              weekendBlocked
+            }>
             {isSubmitting ?
               <>
                 <Loader2Icon
@@ -567,14 +606,14 @@ const AttendanceGrid = ({
                 render={({ field, fieldState }) => (
                   <Field data-invalid={fieldState.invalid}>
                     <FieldLabel htmlFor={field.name}>
-                      Rate hundredths
+                      Attendance rate in percent
                     </FieldLabel>
                     <Input
                       {...field}
                       id={field.name}
                       autoComplete="off"
                       inputMode="numeric"
-                      placeholder="7200 for 72 percent"
+                      placeholder="72 for 72 percent"
                       aria-invalid={fieldState.invalid}
                     />
                     <FieldError errors={[fieldState.error]} />

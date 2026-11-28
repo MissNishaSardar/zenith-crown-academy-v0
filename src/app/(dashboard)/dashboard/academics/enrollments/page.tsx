@@ -5,6 +5,7 @@ import PageHeader from "@/components/Layout/PageHeader";
 import EnrollmentDialog from "@/components/Academics/EnrollmentDialog";
 import EnrollmentsDataTable from "@/components/Academics/EnrollmentsDataTable";
 import { Button } from "@/components/shadcnui/button";
+import { Card, CardContent } from "@/components/shadcnui/card";
 import { Field, FieldLabel } from "@/components/shadcnui/field";
 import { Input } from "@/components/shadcnui/input";
 import {
@@ -68,7 +69,13 @@ const EnrollmentsPage = async ({ searchParams }: PageProps) => {
 
   const years = await prisma.academicYear.findMany({
     orderBy: [{ name: "asc" }],
-    select: { id: true, name: true, status: true },
+    select: {
+      endDate: true,
+      id: true,
+      name: true,
+      startDate: true,
+      status: true,
+    },
   });
   const classes = await prisma.schoolClass.findMany({
     orderBy: [{ order: "asc" }],
@@ -82,6 +89,7 @@ const EnrollmentsPage = async ({ searchParams }: PageProps) => {
     orderBy: [{ admissionNo: "asc" }],
     select: {
       admissionNo: true,
+      admissionStatus: true,
       classId: true,
       firstName: true,
       id: true,
@@ -162,6 +170,24 @@ const EnrollmentsPage = async ({ searchParams }: PageProps) => {
     studentName: `${enrollment.student.firstName} ${enrollment.student.lastName}`,
     yearName: enrollment.year.name,
   }));
+
+  const showQueue = yearParam !== "" && yearParam !== "all";
+  const enrolledIds = new Set(
+    enrolledPairs
+      .filter((row) => !showQueue || row.yearId === yearParam)
+      .map((row) => `${row.studentId}__${row.yearId}`),
+  );
+  const unenrolled =
+    showQueue ?
+      students
+        .filter(
+          (student) =>
+            student.yearId === yearParam &&
+            student.admissionStatus === "ACTIVE" &&
+            !enrolledIds.has(`${student.id}__${student.yearId}`),
+        )
+        .slice(0, 20)
+    : [];
 
   return (
     <div className="flex flex-1 flex-col gap-6">
@@ -275,6 +301,27 @@ const EnrollmentsPage = async ({ searchParams }: PageProps) => {
         total={total}
         totalPages={totalPages}
       />
+      {showQueue ?
+        <Card>
+          <CardContent className="flex flex-col gap-2">
+            <span className="font-medium">
+              {`Unenrolled ACTIVE students (${unenrolled.length} shown)`}
+            </span>
+            {unenrolled.length === 0 ?
+              <span className="text-muted-foreground text-sm">
+                No unenrolled ACTIVE students for this year.
+              </span>
+            : <ul className="text-sm">
+                {unenrolled.map((student) => (
+                  <li key={student.id}>
+                    {`${student.admissionNo}, ${student.firstName} ${student.lastName}`}
+                  </li>
+                ))}
+              </ul>
+            }
+          </CardContent>
+        </Card>
+      : null}
     </div>
   );
 };

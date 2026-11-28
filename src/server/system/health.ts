@@ -1,5 +1,6 @@
 import { access, constants } from "node:fs/promises";
 import { join } from "node:path";
+import v8 from "node:v8";
 
 import prisma from "@/lib/dbClient/prisma";
 
@@ -59,9 +60,10 @@ const checkDatabase = async (): Promise<DatabaseHealth> => {
   const startedAt = performance.now();
   try {
     await prisma.$queryRaw`SELECT 1`;
+    const now = new Date();
     const [userCount, sessionCount] = await Promise.all([
       prisma.user.count(),
-      prisma.session.count(),
+      prisma.session.count({ where: { expiresAt: { gt: now } } }),
     ]);
     return {
       latencyMs: Math.round(performance.now() - startedAt),
@@ -108,7 +110,18 @@ const checkRuntime = async (): Promise<RuntimeHealth> => {
   try {
     const usage = process.memoryUsage();
     const memoryMb = Math.round(usage.heapUsed / 1024 / 1024);
-    const memoryTotalMb = Math.round(usage.heapTotal / 1024 / 1024);
+    let memoryTotalMb: number | null = null;
+    try {
+      const limit = v8.getHeapStatistics().heap_size_limit;
+      if (Number.isFinite(limit) && limit > 0) {
+        memoryTotalMb = Math.round(limit / 1024 / 1024);
+      }
+    } catch {
+      memoryTotalMb = null;
+    }
+    if (memoryTotalMb === null || memoryTotalMb <= 0) {
+      memoryTotalMb = Math.round(usage.heapTotal / 1024 / 1024);
+    }
     return {
       memoryMb,
       memoryTotalMb,

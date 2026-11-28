@@ -9,12 +9,14 @@ import DataTable, {
   DataTablePagination,
   DataTableSortButton,
 } from "@/components/DataTable/DataTable";
+import { Badge } from "@/components/shadcnui/badge";
 
 export type AdmissionStudentRow = {
   admissionNo: string;
   className: string;
   guardians: string;
   id: string;
+  needsAttention: boolean;
   percentVerified: number;
   status: string;
   studentName: string;
@@ -86,6 +88,13 @@ const studentColumns = studentHelper.columns([
         <span className="text-muted-foreground text-xs">
           {row.original.verified}/{row.original.total} verified
         </span>
+        {row.original.needsAttention ?
+          <Badge
+            variant="destructive"
+            className="mt-1">
+            Needs attention
+          </Badge>
+        : null}
         <span className="bg-muted mt-1 block h-1.5 w-24 overflow-hidden rounded-full">
           <span
             className="bg-primary block h-full rounded-full"

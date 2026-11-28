@@ -65,6 +65,40 @@ type EnrollmentErrorMap = Extract<EnrollmentResult, { ok: false }>["errors"];
 
 const ACTIVE_STATUSES = ["ENROLLED", "PROMOTED", "REPEATED"] as const;
 
+const REQUIRED_DOCS = [
+  "BIRTH_CERTIFICATE",
+  "MEDICAL",
+  "PHOTO",
+  "TRANSFER_CERTIFICATE",
+] as const;
+
+const checkEnrollmentReadiness = async (
+  studentId: string,
+): Promise<string | null> => {
+  const primary = await prisma.studentGuardianLink.findFirst({
+    select: { id: true },
+    where: { isPrimary: true, studentId },
+  });
+  if (!primary) {
+    return "Checklist incomplete: link a primary guardian before enrolling.";
+  }
+  const docs = await prisma.documentChecklist.findMany({
+    select: { docType: true, status: true },
+    where: { studentId },
+  });
+  for (const required of REQUIRED_DOCS) {
+    const hit = docs.find((row) => row.docType === required);
+    if (!hit || hit.status !== "VERIFIED") {
+      return "Checklist incomplete: all required documents must be VERIFIED.";
+    }
+  }
+  const classItems = docs.filter((row) => row.docType === "CLASS_ITEM");
+  if (classItems.some((row) => row.status !== "VERIFIED")) {
+    return "Checklist incomplete: all required documents must be VERIFIED.";
+  }
+  return null;
+};
+
 const toSafeEnrollment = (row: unknown): Record<string, unknown> => {
   if (!row || typeof row !== "object") return {};
   const record = row as Record<string, unknown>;
@@ -221,6 +255,33 @@ const validatePlacement = async (
       errors: { studentId: "This student no longer exists." },
       ok: false,
     };
+  }
+  if (student.admissionStatus !== "ACTIVE") {
+    return {
+      errors: { studentId: "Only ACTIVE admissions can be enrolled." },
+      ok: false,
+    };
+  }
+  if (data.yearId === student.yearId) {
+    if (student.classId !== data.classId) {
+      return {
+        errors: {
+          classId: "Enrollment class must match admitted class for this year.",
+        },
+        ok: false,
+      };
+    }
+  } else if (data.status === "ENROLLED") {
+    return {
+      errors: {
+        yearId: "Enrollment year must match admitted year for ENROLLED.",
+      },
+      ok: false,
+    };
+  }
+  const readiness = await checkEnrollmentReadiness(student.id);
+  if (readiness) {
+    return { errors: { studentId: readiness }, ok: false };
   }
   const schoolClass = await prisma.schoolClass.findUnique({
     where: { id: data.classId },
@@ -636,6 +697,12 @@ export const requestTransfer = async (input: {
       ok: false,
     };
   }
+  if (target.classId !== enrollment.classId) {
+    return {
+      errors: { targetSectionId: "Transfer stays within the same class." },
+      ok: false,
+    };
+  }
   const activeCount = await countActiveInSection(target.id, enrollment.id);
   if (activeCount >= target.capacity) {
     return {
@@ -728,6 +795,9 @@ const executeTransferCore = async (
   if (target.yearId !== enrollment.yearId) {
     throw new Error("Transfer stays within the same year. Resubmit.");
   }
+  if (target.classId !== enrollment.classId) {
+    throw new Error("Transfer stays within the same class. Resubmit.");
+  }
   const year = await db.academicYear.findUnique({
     where: { id: enrollment.yearId },
   });
@@ -753,9 +823,12 @@ const executeTransferCore = async (
     data: {
       classId: target.classId,
       sectionId: target.id,
-      status: "TRANSFERRED",
     },
     where: { id: enrollment.id },
+  });
+  await db.studentProfile.update({
+    data: { sectionId: target.id },
+    where: { id: enrollment.studentId },
   });
   const minimal = toMinimalAuditChange(before, toSafeEnrollment(row));
   await logAudit(

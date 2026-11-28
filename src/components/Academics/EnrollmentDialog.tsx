@@ -29,6 +29,7 @@ import {
   NativeSelectOption,
 } from "@/components/shadcnui/native-select";
 import { withMinimumLoad } from "@/lib/auth/withMinimumLoad";
+import { resolveCurrentYear } from "@/lib/academicYear";
 import {
   enrollmentSchema,
   enrollmentStatusNames,
@@ -57,7 +58,13 @@ type EnrollmentDialogProps = {
     yearId: string;
   }[];
   subjects: { code: string; id: string; name: string }[];
-  years: { id: string; name: string; status: string }[];
+  years: {
+    endDate?: string | Date;
+    id: string;
+    name: string;
+    startDate?: string | Date;
+    status: string;
+  }[];
 };
 
 const EnrollmentDialog = ({
@@ -133,6 +140,18 @@ const EnrollmentDialog = ({
     return years.find((row) => row.id === yearId) ?? null;
   }, [enrolledPairs, studentId, yearId, years]);
 
+  const selectedStudent = students.find((row) => row.id === studentId) ?? null;
+  const admittedHint = useMemo(() => {
+    if (!selectedStudent) return null;
+    const admittedClass =
+      classes.find((row) => row.id === selectedStudent.classId)?.name ??
+      "admitted class";
+    const admittedYear =
+      years.find((row) => row.id === selectedStudent.yearId)?.name ??
+      "admitted year";
+    return `Admitted to ${admittedClass} for ${admittedYear}.`;
+  }, [selectedStudent, classes, years]);
+
   const optionalSubjects = useMemo(() => {
     if (!classId) return [];
     const optionalIds = new Set(
@@ -163,7 +182,18 @@ const EnrollmentDialog = ({
       streamId: null,
       studentId: "",
       subjectPickIds: [],
-      yearId: years.find((row) => row.status === "CURRENT")?.id ?? "",
+      yearId:
+        resolveCurrentYear(
+          years as {
+            endDate: string | Date;
+            id: string;
+            name: string;
+            startDate: string | Date;
+            status: string;
+          }[],
+        )?.id ??
+        years.find((row) => row.status === "CURRENT")?.id ??
+        "",
     });
     setOpen(true);
   };
@@ -284,6 +314,9 @@ const EnrollmentDialog = ({
                         </NativeSelectOption>
                       ))}
                     </NativeSelect>
+                    {admittedHint ?
+                      <FieldDescription>{admittedHint}</FieldDescription>
+                    : null}
                     <FieldError errors={[fieldState.error]} />
                   </Field>
                 )}

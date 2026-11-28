@@ -11,6 +11,7 @@ import {
 import DisciplineList from "@/components/Academics/DisciplineList";
 import { getAcademicsTrail } from "@/lib/dashboard-nav";
 import prisma from "@/lib/dbClient/prisma";
+import { resolveCurrentYear } from "@/lib/academicYear";
 import { getFreshRoleContext } from "@/server/guards";
 import { requirePermission } from "@/server/guards";
 
@@ -52,10 +53,15 @@ const DisciplinePage = async ({ searchParams }: PageProps) => {
   const raw = await searchParams;
   const years = await prisma.academicYear.findMany({
     orderBy: [{ name: "asc" }],
-    select: { id: true, name: true, status: true },
+    select: {
+      endDate: true,
+      id: true,
+      name: true,
+      startDate: true,
+      status: true,
+    },
   });
-  const currentYear =
-    years.find((year) => year.status === "CURRENT") ?? years[0] ?? null;
+  const currentYear = resolveCurrentYear(years) ?? years[0] ?? null;
   const yearParam = firstParam(raw.yearId);
   const yearIds = new Set(years.map((row) => row.id));
   const yearId =

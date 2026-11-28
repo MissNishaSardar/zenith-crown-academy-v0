@@ -12,6 +12,7 @@ import {
 } from "@/components/shadcnui/native-select";
 import { getAcademicsTrail } from "@/lib/dashboard-nav";
 import prisma from "@/lib/dbClient/prisma";
+import { resolveCurrentYear } from "@/lib/academicYear";
 import { requirePermission } from "@/server/guards";
 
 export const metadata: Metadata = {
@@ -33,22 +34,34 @@ const firstParam = (value: string | string[] | undefined): string =>
   Array.isArray(value) ? (value[0] ?? "") : (value ?? "");
 
 const todayKey = (): string => {
-  const now = new Date();
-  const year = now.getFullYear();
-  const month = String(now.getMonth() + 1).padStart(2, "0");
-  const day = String(now.getDate()).padStart(2, "0");
-  return `${year}-${month}-${day}`;
+  return new Date().toISOString().slice(0, 10);
 };
+
+const toISODateUTC = (value: Date): string => value.toISOString().slice(0, 10);
+
+const addDaysUTC = (key: string, days: number): string => {
+  const cursor = new Date(`${key}T00:00:00Z`);
+  cursor.setUTCDate(cursor.getUTCDate() + days);
+  return toISODateUTC(cursor);
+};
+
+const weekdayUTC = (key: string): number =>
+  new Date(`${key}T00:00:00Z`).getUTCDay();
 
 const AttendancePage = async ({ searchParams }: PageProps) => {
   await requirePermission("academic:view");
   const raw = await searchParams;
   const years = await prisma.academicYear.findMany({
     orderBy: [{ name: "asc" }],
-    select: { id: true, name: true, status: true },
+    select: {
+      endDate: true,
+      id: true,
+      name: true,
+      startDate: true,
+      status: true,
+    },
   });
-  const currentYear =
-    years.find((year) => year.status === "CURRENT") ?? years[0] ?? null;
+  const currentYear = resolveCurrentYear(years) ?? years[0] ?? null;
   const yearId = firstParam(raw.yearId) || currentYear?.id || "all";
   const classes = await prisma.schoolClass.findMany({
     orderBy: [{ order: "asc" }],
@@ -65,7 +78,63 @@ const AttendancePage = async ({ searchParams }: PageProps) => {
       sections.filter((section) => section.classId === classId)
     : sections;
   const sectionId = firstParam(raw.sectionId) || sectionOptions[0]?.id || "all";
-  const dateParam = firstParam(raw.date).trim() || todayKey();
+  const dateRaw = firstParam(raw.date).trim();
+  let dateParam = dateRaw;
+  let defaultWarning: string | null = null;
+  let isWeekendFallback = false;
+  if (!dateParam) {
+    const today = todayKey();
+    const weekday = weekdayUTC(today);
+    if (weekday === 6 && yearId !== "all") {
+      const saturday = new Date(`${today}T00:00:00Z`);
+      const saturdayWork = await prisma.workingDay.findUnique({
+        where: { yearId_date: { date: saturday, yearId } },
+      });
+      if (saturdayWork?.type === "WORKING_SATURDAY") {
+        dateParam = today;
+      } else {
+        dateParam = addDaysUTC(today, -1);
+        defaultWarning =
+          "Saturday is not a working day. Showing Friday instead.";
+        isWeekendFallback = true;
+      }
+    } else if (weekday === 6) {
+      dateParam = addDaysUTC(today, -1);
+      defaultWarning = "Saturday is not a working day. Showing Friday instead.";
+      isWeekendFallback = true;
+    } else if (weekday === 0) {
+      dateParam = addDaysUTC(today, -2);
+      defaultWarning = "Sunday is not a working day. Showing Friday instead.";
+      isWeekendFallback = true;
+    } else {
+      dateParam = today;
+    }
+    if (isWeekendFallback) {
+      for (let step = 0; step < 14; step += 1) {
+        const candidate = weekdayUTC(dateParam);
+        if (candidate === 0 || candidate === 6) {
+          dateParam = addDaysUTC(dateParam, -1);
+          continue;
+        }
+        if (yearId === "all") {
+          break;
+        }
+        const blocked = await prisma.workingDay.findUnique({
+          where: {
+            yearId_date: { date: new Date(`${dateParam}T00:00:00Z`), yearId },
+          },
+        });
+        if (
+          blocked &&
+          (blocked.type === "HOLIDAY" || blocked.type === "EXAM_BREAK")
+        ) {
+          dateParam = addDaysUTC(dateParam, -1);
+          continue;
+        }
+        break;
+      }
+    }
+  }
 
   const ready =
     yearId !== "all" &&
@@ -194,8 +263,12 @@ const AttendancePage = async ({ searchParams }: PageProps) => {
       : <AttendanceGrid
           classId={classId}
           date={dateParam}
-          holidayLabel={workingDay ? workingDay.type.replace("_", " ") : null}
+          defaultWarning={defaultWarning}
+          holidayLabel={
+            workingDay ? workingDay.type.replaceAll("_", " ") : null
+          }
           initialRows={initialRows}
+          isWeekendFallback={isWeekendFallback}
           sectionId={sectionId}
           yearId={yearId}
         />

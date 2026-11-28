@@ -458,70 +458,85 @@ export const decideLeave = async (input: {
         const student = await tx.studentProfile.findUnique({
           where: { id: next.studentId },
         });
-        if (student?.sectionId) {
-          const cursor = new Date(next.startDate);
-          cursor.setUTCHours(0, 0, 0, 0);
-          const end = new Date(next.endDate);
-          end.setUTCHours(0, 0, 0, 0);
-          while (cursor <= end) {
-            const key = cursor.toISOString().slice(0, 10);
-            const dayEntry = await tx.workingDay.findUnique({
+        if (student) {
+          let sectionId = student.sectionId;
+          if (!sectionId) {
+            const activeEnrollment = await tx.enrollment.findFirst({
+              select: { sectionId: true },
               where: {
-                yearId_date: { date: new Date(cursor), yearId: student.yearId },
+                status: { in: ["ENROLLED", "PROMOTED", "REPEATED"] },
+                studentId: student.id,
+                yearId: student.yearId,
               },
             });
-            const working =
-              dayEntry ?
-                dayEntry.type !== "HOLIDAY" &&
-                dayEntry.type !== "EXAM_BREAK" &&
-                (dayEntry.type === "WORKING_SATURDAY" ||
-                  (() => {
-                    const weekday = new Date(cursor).getUTCDay();
-                    return weekday !== 0 && weekday !== 6;
-                  })())
-              : (() => {
-                  const weekday = new Date(cursor).getUTCDay();
-                  return weekday !== 0 && weekday !== 6;
-                })();
-            const diff = toDayDiff(key);
-            if (working && (Number.isNaN(diff) || diff <= 7) && diff >= 0) {
-              const dayStart = new Date(cursor);
-              const existing = await tx.attendanceRecord.findUnique({
+            sectionId = activeEnrollment?.sectionId ?? null;
+          }
+          if (sectionId) {
+            const cursor = new Date(next.startDate);
+            cursor.setUTCHours(0, 0, 0, 0);
+            const end = new Date(next.endDate);
+            end.setUTCHours(0, 0, 0, 0);
+            while (cursor <= end) {
+              const dayEntry = await tx.workingDay.findUnique({
                 where: {
-                  studentId_date: { date: dayStart, studentId: student.id },
-                },
-              });
-              const note = next.reason.slice(0, 500);
-              if (existing) {
-                if (
-                  existing.status !== "EXCUSED" ||
-                  (existing.note ?? "") !== note
-                ) {
-                  await tx.attendanceRecord.update({
-                    data: {
-                      markedBy: actor.id,
-                      note,
-                      status: "EXCUSED",
-                    },
-                    where: { id: existing.id },
-                  });
-                }
-              } else {
-                await tx.attendanceRecord.create({
-                  data: {
-                    classId: student.classId,
-                    date: dayStart,
-                    markedBy: actor.id,
-                    note,
-                    sectionId: student.sectionId,
-                    status: "EXCUSED",
-                    studentId: student.id,
+                  yearId_date: {
+                    date: new Date(cursor),
                     yearId: student.yearId,
                   },
+                },
+              });
+              const working =
+                dayEntry ?
+                  dayEntry.type !== "HOLIDAY" &&
+                  dayEntry.type !== "EXAM_BREAK" &&
+                  (dayEntry.type === "WORKING_SATURDAY" ||
+                    (() => {
+                      const weekday = new Date(cursor).getUTCDay();
+                      return weekday !== 0 && weekday !== 6;
+                    })())
+                : (() => {
+                    const weekday = new Date(cursor).getUTCDay();
+                    return weekday !== 0 && weekday !== 6;
+                  })();
+              if (working) {
+                const dayStart = new Date(cursor);
+                const existing = await tx.attendanceRecord.findUnique({
+                  where: {
+                    studentId_date: { date: dayStart, studentId: student.id },
+                  },
                 });
+                const note = next.reason.slice(0, 500);
+                if (existing) {
+                  if (
+                    existing.status !== "EXCUSED" ||
+                    (existing.note ?? "") !== note
+                  ) {
+                    await tx.attendanceRecord.update({
+                      data: {
+                        markedBy: actor.id,
+                        note,
+                        status: "EXCUSED",
+                      },
+                      where: { id: existing.id },
+                    });
+                  }
+                } else {
+                  await tx.attendanceRecord.create({
+                    data: {
+                      classId: student.classId,
+                      date: dayStart,
+                      markedBy: actor.id,
+                      note,
+                      sectionId,
+                      status: "EXCUSED",
+                      studentId: student.id,
+                      yearId: student.yearId,
+                    },
+                  });
+                }
               }
+              cursor.setUTCDate(cursor.getUTCDate() + 1);
             }
-            cursor.setUTCDate(cursor.getUTCDate() + 1);
           }
         }
       } else if (next.target === "STAFF" && next.staffId) {
@@ -562,6 +577,10 @@ export const decideLeave = async (input: {
           cursor.setUTCDate(cursor.getUTCDate() + 1);
         }
       }
+    } else {
+      await tx.staffAttendance.deleteMany({
+        where: { leaveRequestId: target.id },
+      });
     }
     return next;
   });
@@ -616,4 +635,62 @@ export const getLeaveInbox = async (): Promise<
     return { leaves: leaves as unknown as Record<string, unknown>[], ok: true };
   }
   return { leaves: [], ok: true };
+};
+
+export type StaffDayStatus = {
+  leaveStatus: "APPROVED" | "PENDING" | null;
+  status: string | null;
+};
+
+export const getStaffDayStatus = async (
+  date: string,
+  staffIds: string[],
+): Promise<Record<string, StaffDayStatus>> => {
+  await requireSession();
+  const ids = [...new Set(staffIds.filter(Boolean))].slice(0, 300);
+  const result: Record<string, StaffDayStatus> = {};
+  for (const id of ids) {
+    result[id] = { leaveStatus: null, status: null };
+  }
+  if (
+    !datePattern.test(date) ||
+    !isValidCalendarDate(date) ||
+    ids.length === 0
+  ) {
+    return result;
+  }
+  const target = toMidnightUTC(date);
+  const [attendances, leaves] = await Promise.all([
+    prisma.staffAttendance.findMany({
+      select: { staffId: true, status: true },
+      where: { date: target, staffId: { in: ids } },
+    }),
+    prisma.leaveRequest.findMany({
+      select: { staffId: true, status: true },
+      where: {
+        endDate: { gte: target },
+        startDate: { lte: target },
+        staffId: { in: ids },
+        status: { in: ["APPROVED", "PENDING"] },
+        target: "STAFF",
+      },
+    }),
+  ]);
+  for (const row of attendances) {
+    if (result[row.staffId]) {
+      result[row.staffId].status = row.status;
+    }
+  }
+  for (const leave of leaves) {
+    if (!leave.staffId || !result[leave.staffId]) continue;
+    if (leave.status === "APPROVED") {
+      result[leave.staffId].leaveStatus = "APPROVED";
+    } else if (
+      leave.status === "PENDING" &&
+      result[leave.staffId].leaveStatus !== "APPROVED"
+    ) {
+      result[leave.staffId].leaveStatus = "PENDING";
+    }
+  }
+  return result;
 };

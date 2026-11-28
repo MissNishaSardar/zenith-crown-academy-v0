@@ -139,6 +139,8 @@ const AdmissionsPage = async ({ searchParams }: PageProps) => {
 
   const studentRows = students.map((student) => {
     const progress = getChecklistProgress(student.documents);
+    const hasPrimary = student.guardianLinks.some((link) => link.isPrimary);
+    const needsAttention = progress.verified < progress.total || !hasPrimary;
     const guardians =
       student.guardianLinks.length > 0 ?
         student.guardianLinks
@@ -153,6 +155,7 @@ const AdmissionsPage = async ({ searchParams }: PageProps) => {
       className: student.class.name,
       guardians,
       id: student.id,
+      needsAttention,
       percentVerified: progress.percentVerified,
       status: student.admissionStatus,
       studentName: `${student.firstName} ${student.lastName}`,

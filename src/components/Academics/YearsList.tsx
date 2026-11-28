@@ -19,6 +19,10 @@ import {
   NativeSelectOption,
 } from "@/components/shadcnui/native-select";
 import { legacyCreateColumnHelper } from "@tanstack/react-table/legacy";
+import { Loader2Icon } from "lucide-react";
+import { isCurrentYearStale } from "@/lib/academicYear";
+import { withMinimumLoad } from "@/lib/auth/withMinimumLoad";
+import { rolloverAcademicYear } from "@/server/academics/academicYearActions";
 
 export type YearRow = {
   endDate: string;
@@ -169,8 +173,98 @@ const YearsList = ({
     router.replace(`${pathname}?${params.toString()}` as Route);
   };
 
+  const staleCurrent = isCurrentYearStale(rows);
+  const currentYear = rows.find((row) => row.status === "CURRENT") ?? null;
+  const rolloverTargets = rows.filter(
+    (row) => row.status !== "CURRENT" && row.status !== "CLOSED",
+  );
+  const [targetId, setTargetId] = useState("");
+  const [rolloverBusy, setRolloverBusy] = useState(false);
+  const [rolloverError, setRolloverError] = useState<string | null>(null);
+
+  const runRollover = async () => {
+    if (!currentYear || !targetId || rolloverBusy) return;
+    setRolloverBusy(true);
+    setRolloverError(null);
+    try {
+      const result = await withMinimumLoad(
+        rolloverAcademicYear({
+          fromYearId: currentYear.id,
+          toYearId: targetId,
+        }),
+      );
+      if (!result.ok) {
+        setRolloverError(
+          result.errors.status ?? result.errors.root ?? "Could not roll over.",
+        );
+        return;
+      }
+      setTargetId("");
+      router.refresh();
+    } finally {
+      setRolloverBusy(false);
+    }
+  };
+
   return (
     <div className="flex flex-col gap-4">
+      {staleCurrent ?
+        <p
+          role="alert"
+          className="bg-destructive/10 text-destructive rounded-lg px-3.5 py-2.5 text-[13.5px] leading-relaxed">
+          CURRENT year does not contain today. Ask principal to roll over.
+        </p>
+      : null}
+      {currentYear && rolloverTargets.length > 0 ?
+        <Card>
+          <CardContent className="sm:flex-row sm:items-end sm:gap-4">
+            <Field className="flex-1">
+              <FieldLabel htmlFor="years-rollover">Roll over to</FieldLabel>
+              <NativeSelect
+                id="years-rollover"
+                value={targetId}
+                onChange={(event) => setTargetId(event.target.value)}>
+                <NativeSelectOption value="">
+                  Pick target year
+                </NativeSelectOption>
+                {rolloverTargets.map((row) => (
+                  <NativeSelectOption
+                    key={row.id}
+                    value={row.id}>
+                    {row.name}
+                  </NativeSelectOption>
+                ))}
+              </NativeSelect>
+            </Field>
+            <Button
+              disabled={!targetId || rolloverBusy}
+              onClick={runRollover}
+              type="button"
+              title="Principal only">
+              {rolloverBusy ?
+                <>
+                  <Loader2Icon
+                    aria-hidden="true"
+                    className="animate-spin"
+                  />
+                  Rolling over
+                </>
+              : "Roll over"}
+            </Button>
+          </CardContent>
+          <p className="text-muted-foreground px-4 pb-4 text-xs">
+            Principal only. Closes {currentYear.name} to CLOSED and sets target
+            to CURRENT.
+          </p>
+          {rolloverError ?
+            <p
+              role="alert"
+              className="text-destructive px-4 pb-4 text-sm">
+              {rolloverError}
+            </p>
+          : null}
+        </Card>
+      : null}
       <Card>
         <CardContent className="sm:flex-row sm:items-end sm:gap-4">
           <Field className="flex-1">

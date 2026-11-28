@@ -64,7 +64,7 @@ const formatMemory = (used: number | null, total: number | null): string => {
   if (used === null || total === null) {
     return "Not measured yet";
   }
-  return `${used} MB of ${total} MB`;
+  return `${used} MB of ${total} MB limit`;
 };
 
 const formatUptime = (totalSeconds: number): string => {
@@ -318,7 +318,7 @@ const SystemHealthView = ({ snapshot }: SystemHealthViewProps) => {
               <HealthDetailsDialog
                 title="Classes and logins"
                 subtitle="Student records and sign in"
-                meaning="When this is working, everyone can sign in and open class pages."
+                meaning="Active logins counts only unexpired sessions. One person can hold several sessions across devices."
               />
             </div>
           </CardContent>
@@ -491,7 +491,7 @@ const SystemHealthView = ({ snapshot }: SystemHealthViewProps) => {
               <HealthDetailsDialog
                 title="Server awake time"
                 subtitle="Memory and run time"
-                meaning="A short awake time after an update is normal. Memory changes through the day."
+                meaning="Memory shows used heap against the V8 heap limit. Normal is below 70 percent. A short awake time after an update is normal."
               />
             </div>
           </CardContent>

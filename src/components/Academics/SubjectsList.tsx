@@ -241,8 +241,8 @@ const SubjectDialog = ({
           <DialogHeader>
             <DialogTitle>New subject</DialogTitle>
             <DialogDescription>
-              Global code plus name, mapped to every picked class now. Mapping
-              is what makes it appear in curriculum picks.
+              Global code and name, mapped to every picked class now. Mapping is
+              what makes it appear in curriculum picks.
             </DialogDescription>
           </DialogHeader>
           <form

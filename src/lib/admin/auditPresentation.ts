@@ -134,7 +134,7 @@ export const getAuditSummary = (diffs: AuditDiffItem[]): string => {
   }
   const labels = diffs.map((diff) => getAuditFieldLabel(diff.field));
   const shown = labels.slice(0, 3).join(", ");
-  const extra = labels.length > 3 ? ` plus ${labels.length - 3} more` : "";
+  const extra = labels.length > 3 ? `, ${labels.length - 3} more` : "";
   return `${diffs.length} fields changed: ${shown}${extra}`;
 };
 

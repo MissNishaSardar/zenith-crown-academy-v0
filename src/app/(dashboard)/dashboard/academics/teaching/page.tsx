@@ -12,6 +12,7 @@ import {
 } from "@/components/shadcnui/native-select";
 import { getAcademicsTrail } from "@/lib/dashboard-nav";
 import prisma from "@/lib/dbClient/prisma";
+import { resolveCurrentYear } from "@/lib/academicYear";
 import { requirePermission } from "@/server/guards";
 
 export const metadata: Metadata = {
@@ -52,10 +53,15 @@ const TeachingPage = async ({ searchParams }: PageProps) => {
 
   const years = await prisma.academicYear.findMany({
     orderBy: [{ name: "asc" }],
-    select: { id: true, name: true, status: true },
+    select: {
+      endDate: true,
+      id: true,
+      name: true,
+      startDate: true,
+      status: true,
+    },
   });
-  const currentYear =
-    years.find((year) => year.status === "CURRENT") ?? years[0] ?? null;
+  const currentYear = resolveCurrentYear(years) ?? years[0] ?? null;
   const yearId = yearParam || currentYear?.id || "all";
   const classes = await prisma.schoolClass.findMany({
     orderBy: [{ order: "asc" }],
@@ -216,10 +222,6 @@ const TeachingPage = async ({ searchParams }: PageProps) => {
         </Field>
         <Button type="submit">Apply filters</Button>
       </form>
-      <p className="text-muted-foreground text-sm">
-        Manage buttons stay behind academic:manage-curriculum. Null section
-        means whole class.
-      </p>
       <TeachingDataTable
         dir={dir}
         page={page}

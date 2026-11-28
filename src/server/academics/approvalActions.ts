@@ -207,6 +207,42 @@ const executeAdmissionCore = async (approvalId: string, actorId: string) => {
   if (!guardian) {
     throw new Error("This guardian no longer exists.");
   }
+  const primaryLink = await prisma.studentGuardianLink.findFirst({
+    select: { id: true },
+    where: { isPrimary: true, studentId: student.id },
+  });
+  if (!primaryLink) {
+    throw new Error(
+      "Checklist incomplete: link a primary guardian before approval.",
+    );
+  }
+  const checklist = await prisma.documentChecklist.findMany({
+    select: { docType: true, status: true },
+    where: { studentId: student.id },
+  });
+  const requiredDocs = [
+    "BIRTH_CERTIFICATE",
+    "MEDICAL",
+    "PHOTO",
+    "TRANSFER_CERTIFICATE",
+  ] as const;
+  for (const required of requiredDocs) {
+    const hit = checklist.find((row) => row.docType === required);
+    if (!hit || hit.status !== "VERIFIED") {
+      throw new Error(
+        "Checklist incomplete: all required documents must be VERIFIED.",
+      );
+    }
+  }
+  if (
+    checklist
+      .filter((row) => row.docType === "CLASS_ITEM")
+      .some((row) => row.status !== "VERIFIED")
+  ) {
+    throw new Error(
+      "Checklist incomplete: all required documents must be VERIFIED.",
+    );
+  }
   const eligible = isEligibleForStudentLogin(student.class.order);
   const studentLogin = await provisionStudentLogin(student.id, actorId);
   const parentInvite = await provisionParentInvite(guardian.id, actorId);
@@ -227,6 +263,58 @@ const executeAdmissionCore = async (approvalId: string, actorId: string) => {
       entity: "student-profile",
       entityId: student.id,
     });
+  }
+  if (student.sectionId) {
+    try {
+      const section = await prisma.section.findUnique({
+        where: { id: student.sectionId },
+      });
+      if (
+        section &&
+        section.classId === student.classId &&
+        section.yearId === student.yearId
+      ) {
+        const existing = await prisma.enrollment.findUnique({
+          where: {
+            studentId_yearId: {
+              studentId: student.id,
+              yearId: student.yearId,
+            },
+          },
+        });
+        if (!existing) {
+          const liveCount = await prisma.enrollment.count({
+            where: {
+              sectionId: section.id,
+              status: { in: ["ENROLLED", "PROMOTED", "REPEATED"] },
+            },
+          });
+          if (liveCount < section.capacity) {
+            const taken = await prisma.enrollment.findMany({
+              select: { rollNo: true },
+              where: { sectionId: section.id },
+            });
+            const takenSet = new Set(taken.map((row) => row.rollNo));
+            let candidate = taken.length + 1;
+            while (takenSet.has(String(candidate))) {
+              candidate += 1;
+            }
+            await prisma.enrollment.create({
+              data: {
+                classId: student.classId,
+                rollNo: String(candidate),
+                sectionId: section.id,
+                status: "ENROLLED",
+                studentId: student.id,
+                yearId: student.yearId,
+              },
+            });
+          }
+        }
+      }
+    } catch {
+      // Capacity or duplicate clash leaves the student unenrolled in queue.
+    }
   }
   return {
     admissionNo: student.admissionNo,

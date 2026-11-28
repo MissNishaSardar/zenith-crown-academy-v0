@@ -328,7 +328,7 @@ export const schoolSettingsSchema = z
     ) {
       ctx.addIssue({
         code: "custom",
-        message: "Second year must be first year plus one",
+        message: "Second year must be one more than first year",
         path: ["academicYear"],
       });
     }

@@ -66,7 +66,7 @@ const classesColumns = columnHelper.columns([
       <Badge
         variant="secondary"
         className="w-fit whitespace-nowrap">
-        {String(getValue()).replace("_", " ")}
+        {String(getValue()).replaceAll("_", " ")}
       </Badge>
     ),
     header: ({ column }) => (

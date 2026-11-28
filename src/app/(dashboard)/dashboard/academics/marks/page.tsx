@@ -53,7 +53,7 @@ const MarksPage = async ({ searchParams }: PageProps) => {
   });
   const examOptions = exams.map((exam) => ({
     id: exam.id,
-    label: `${exam.year.name} plus ${String(exam.name).replace(/_/g, " ")} plus ${exam.startDate.toISOString().slice(0, 10)}`,
+    label: `${exam.year.name}, ${String(exam.name).replace(/_/g, " ")}, ${exam.startDate.toISOString().slice(0, 10)}`,
   }));
 
   const selectedExam =
@@ -78,7 +78,7 @@ const MarksPage = async ({ searchParams }: PageProps) => {
     selectedExam?.papers.map((paper) => ({
       classId: paper.classId,
       id: paper.id,
-      label: `${paper.subject.name} (${paper.subject.code}) plus ${paper.class.name} plus ${paper.date.toISOString().slice(0, 10)}`,
+      label: `${paper.subject.name} (${paper.subject.code}), ${paper.class.name}, ${paper.date.toISOString().slice(0, 10)}`,
     })) ?? [];
 
   const selectedPaper =
@@ -325,9 +325,9 @@ const MarksPage = async ({ searchParams }: PageProps) => {
           rows={gridRows}
         />
       : <p className="text-muted-foreground text-sm">
-          Pick an exam plus paper to load the entry grid. Entry is scoped to the
-          assigned class plus subject plus stream picks. Attendance below 75
-          percent shows a flag here but blocks later at promotion.
+          Pick an exam and paper to load the entry grid. Entry is scoped to the
+          assigned class, subject, and stream picks. Attendance below 75 percent
+          shows a flag here but blocks later at promotion.
         </p>
       }
     </div>

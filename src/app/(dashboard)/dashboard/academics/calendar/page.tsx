@@ -5,6 +5,7 @@ import PageHeader from "@/components/Layout/PageHeader";
 import CalendarList from "@/components/Academics/CalendarList";
 import { getAcademicsTrail } from "@/lib/dashboard-nav";
 import prisma from "@/lib/dbClient/prisma";
+import { resolveCurrentYear } from "@/lib/academicYear";
 import { requirePermission } from "@/server/guards";
 
 export const metadata: Metadata = {
@@ -64,10 +65,15 @@ const CalendarPage = async ({ searchParams }: PageProps) => {
 
   const years = await prisma.academicYear.findMany({
     orderBy: [{ name: "asc" }],
-    select: { id: true, name: true, status: true },
+    select: {
+      endDate: true,
+      id: true,
+      name: true,
+      startDate: true,
+      status: true,
+    },
   });
-  const currentYear =
-    years.find((year) => year.status === "CURRENT") ?? years[0] ?? null;
+  const currentYear = resolveCurrentYear(years) ?? years[0] ?? null;
   const yearParam = firstParam(raw.yearId);
   const yearIds = new Set(years.map((row) => row.id));
   const yearId =
@@ -107,7 +113,7 @@ const CalendarPage = async ({ searchParams }: PageProps) => {
     id: day.id,
     note: day.note ?? "No note",
     type: day.type,
-    typeLabel: typeLabels[day.type as TypeKey] ?? day.type.replace("_", " "),
+    typeLabel: typeLabels[day.type as TypeKey] ?? day.type.replaceAll("_", " "),
     yearName: day.year.name,
   }));
 

@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import SilkBackground from "@/components/Layout/SilkBackground";
 import ThemeProvider from "@/components/Providers/ThemeProvider";
+import { Toaster } from "@/components/shadcnui/toast";
 import { clientEnv } from "@/lib/env/clientEnv";
 import { geistMono, geistSans, interHeading } from "@/lib/fonts";
 import { LayoutProps } from "@/lib/types";
@@ -44,6 +45,7 @@ const RootLayout = ({ children }: LayoutProps) => {
           defaultTheme="dark"
           enableSystem={false}>
           {children}
+          <Toaster timeout={2000} />
         </ThemeProvider>
       </body>
     </html>

@@ -273,7 +273,7 @@ const validateExamScope = async (
   if (clash) {
     return {
       errors: {
-        root: "This exam already exists for this year plus class plus stream.",
+        root: "This exam already exists for this year, class, and stream.",
       },
       ok: false,
     };
@@ -471,11 +471,45 @@ export const transitionExamStatus = async (
       if (maxSum !== paper.maxHundredths || passSum !== paper.passHundredths) {
         return {
           errors: {
-            root: "Component totals must match the paper max plus pass before this step.",
+            root: "Component totals must match the paper max and pass before this step.",
           },
           ok: false,
         };
       }
+    }
+  }
+  if (parsed.data.target === "FINALIZED") {
+    const todayKey = toTodayKeyUTC();
+    const endKey = new Date(target.endDate).toISOString().slice(0, 10);
+    if (todayKey < endKey) {
+      return {
+        errors: {
+          root: `Finalize is available on or after the exam end date (${endKey}).`,
+        },
+        ok: false,
+      };
+    }
+    const paperIds = target.papers.map((paper) => paper.id);
+    if (paperIds.length === 0) {
+      return {
+        errors: { root: "Add at least one paper before finalizing." },
+        ok: false,
+      };
+    }
+    const approved = await prisma.mark.groupBy({
+      by: ["paperId"],
+      where: { paperId: { in: paperIds }, status: "APPROVED" },
+      _count: { paperId: true },
+    });
+    const approvedSet = new Set(approved.map((row) => row.paperId));
+    const missing = paperIds.filter((id) => !approvedSet.has(id));
+    if (missing.length > 0) {
+      return {
+        errors: {
+          root: "Every paper needs at least one APPROVED mark before finalizing.",
+        },
+        ok: false,
+      };
     }
   }
   const before = toSafeExam(target);
@@ -592,7 +626,7 @@ const validatePaperScope = async (
   if (clash) {
     return {
       errors: {
-        root: "This subject already has a paper in this exam plus class.",
+        root: "This subject already has a paper in this exam and class.",
       },
       ok: false,
     };
@@ -651,7 +685,7 @@ export const createExamPaper = async (
     ) {
       return {
         errors: {
-          root: "This subject already has a paper in this exam plus class.",
+          root: "This subject already has a paper in this exam and class.",
         },
         ok: false,
       };
@@ -773,7 +807,7 @@ export const savePaperComponents = async (
     if (maxSum !== paper.maxHundredths || passSum !== paper.passHundredths) {
       return {
         errors: {
-          root: "Component totals must match the paper max plus pass exactly.",
+          root: "Component totals must match the paper max and pass exactly.",
         },
         ok: false,
       };

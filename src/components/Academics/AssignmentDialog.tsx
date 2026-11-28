@@ -23,6 +23,7 @@ import {
   NativeSelectOption,
 } from "@/components/shadcnui/native-select";
 import { withMinimumLoad } from "@/lib/auth/withMinimumLoad";
+import { resolveCurrentYear } from "@/lib/academicYear";
 import {
   assignmentSchema,
   assignmentStatusNames,
@@ -52,7 +53,13 @@ type AssignmentDialogProps = {
   classSubjects: { classId: string; subjectId: string }[];
   sections: { classId: string; id: string; name: string; yearId: string }[];
   subjects: { code: string; id: string; name: string }[];
-  years: { id: string; name: string; status: string }[];
+  years: {
+    endDate?: string | Date;
+    id: string;
+    name: string;
+    startDate?: string | Date;
+    status: string;
+  }[];
 };
 
 const AssignmentDialog = ({
@@ -76,7 +83,7 @@ const AssignmentDialog = ({
     setError,
     setValue,
     watch,
-    formState: { errors, isDirty, isSubmitting },
+    formState: { errors, isDirty, isSubmitted, isSubmitting },
   } = useForm<assignmentType>({
     defaultValues: {
       classId: assignment?.classId ?? "",
@@ -134,6 +141,15 @@ const AssignmentDialog = ({
       title: assignment?.title ?? "",
       yearId:
         assignment?.yearId ??
+        resolveCurrentYear(
+          years as {
+            endDate: string | Date;
+            id: string;
+            name: string;
+            startDate: string | Date;
+            status: string;
+          }[],
+        )?.id ??
         years.find((row) => row.status === "CURRENT")?.id ??
         "",
     });
@@ -192,222 +208,272 @@ const AssignmentDialog = ({
             <Controller
               name="title"
               control={control}
-              render={({ field, fieldState }) => (
-                <Field data-invalid={fieldState.invalid}>
-                  <FieldLabel htmlFor={field.name}>Title</FieldLabel>
-                  <Input
-                    {...field}
-                    id={field.name}
-                    autoComplete="off"
-                    placeholder="Fractions practice set 3"
-                    aria-invalid={fieldState.invalid}
-                  />
-                  <FieldError errors={[fieldState.error]} />
-                </Field>
-              )}
+              render={({ field, fieldState }) => {
+                const showError =
+                  fieldState.invalid && (fieldState.isTouched || isSubmitted);
+                return (
+                  <Field data-invalid={showError}>
+                    <FieldLabel htmlFor={field.name}>Title</FieldLabel>
+                    <Input
+                      {...field}
+                      id={field.name}
+                      autoComplete="off"
+                      placeholder="Fractions practice set 3"
+                      aria-invalid={showError}
+                    />
+                    {showError ?
+                      <FieldError errors={[fieldState.error]} />
+                    : null}
+                  </Field>
+                );
+              }}
             />
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <Controller
                 name="yearId"
                 control={control}
-                render={({ field, fieldState }) => (
-                  <Field data-invalid={fieldState.invalid}>
-                    <FieldLabel htmlFor={field.name}>Year</FieldLabel>
-                    <NativeSelect
-                      id={field.name}
-                      value={field.value}
-                      onChange={field.onChange}
-                      onBlur={field.onBlur}
-                      aria-invalid={fieldState.invalid}>
-                      <NativeSelectOption value="">
-                        Pick a year
-                      </NativeSelectOption>
-                      {years.map((year) => (
-                        <NativeSelectOption
-                          key={year.id}
-                          value={year.id}>
-                          {year.name}
+                render={({ field, fieldState }) => {
+                  const showError =
+                    fieldState.invalid && (fieldState.isTouched || isSubmitted);
+                  return (
+                    <Field data-invalid={showError}>
+                      <FieldLabel htmlFor={field.name}>Year</FieldLabel>
+                      <NativeSelect
+                        id={field.name}
+                        value={field.value}
+                        onChange={field.onChange}
+                        onBlur={field.onBlur}
+                        aria-invalid={showError}>
+                        <NativeSelectOption value="">
+                          Pick a year
                         </NativeSelectOption>
-                      ))}
-                    </NativeSelect>
-                    <FieldError errors={[fieldState.error]} />
-                  </Field>
-                )}
+                        {years.map((year) => (
+                          <NativeSelectOption
+                            key={year.id}
+                            value={year.id}>
+                            {year.name}
+                          </NativeSelectOption>
+                        ))}
+                      </NativeSelect>
+                      {showError ?
+                        <FieldError errors={[fieldState.error]} />
+                      : null}
+                    </Field>
+                  );
+                }}
               />
               <Controller
                 name="classId"
                 control={control}
-                render={({ field, fieldState }) => (
-                  <Field data-invalid={fieldState.invalid}>
-                    <FieldLabel htmlFor={field.name}>Class</FieldLabel>
-                    <NativeSelect
-                      id={field.name}
-                      value={field.value}
-                      onChange={(event) => {
-                        const nextClass = event.target.value;
-                        field.onChange(event);
-                        const allowed = new Set(
-                          classSubjects
-                            .filter((row) => row.classId === nextClass)
-                            .map((row) => row.subjectId),
-                        );
-                        const currentSubject = getValues("subjectId");
-                        if (currentSubject && !allowed.has(currentSubject)) {
-                          setValue("subjectId", "", {
-                            shouldDirty: true,
-                            shouldValidate: true,
-                          });
-                        }
-                      }}
-                      onBlur={field.onBlur}
-                      aria-invalid={fieldState.invalid}>
-                      <NativeSelectOption value="">
-                        Pick a class
-                      </NativeSelectOption>
-                      {classes.map((schoolClass) => (
-                        <NativeSelectOption
-                          key={schoolClass.id}
-                          value={schoolClass.id}>
-                          {schoolClass.name}
+                render={({ field, fieldState }) => {
+                  const showError =
+                    fieldState.invalid && (fieldState.isTouched || isSubmitted);
+                  return (
+                    <Field data-invalid={showError}>
+                      <FieldLabel htmlFor={field.name}>Class</FieldLabel>
+                      <NativeSelect
+                        id={field.name}
+                        value={field.value}
+                        onChange={(event) => {
+                          const nextClass = event.target.value;
+                          field.onChange(event);
+                          const allowed = new Set(
+                            classSubjects
+                              .filter((row) => row.classId === nextClass)
+                              .map((row) => row.subjectId),
+                          );
+                          const currentSubject = getValues("subjectId");
+                          if (currentSubject && !allowed.has(currentSubject)) {
+                            setValue("subjectId", "", {
+                              shouldDirty: true,
+                              shouldValidate: true,
+                            });
+                          }
+                        }}
+                        onBlur={field.onBlur}
+                        aria-invalid={showError}>
+                        <NativeSelectOption value="">
+                          Pick a class
                         </NativeSelectOption>
-                      ))}
-                    </NativeSelect>
-                    <FieldError errors={[fieldState.error]} />
-                  </Field>
-                )}
+                        {classes.map((schoolClass) => (
+                          <NativeSelectOption
+                            key={schoolClass.id}
+                            value={schoolClass.id}>
+                            {schoolClass.name}
+                          </NativeSelectOption>
+                        ))}
+                      </NativeSelect>
+                      {showError ?
+                        <FieldError errors={[fieldState.error]} />
+                      : null}
+                    </Field>
+                  );
+                }}
               />
             </div>
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <Controller
                 name="sectionId"
                 control={control}
-                render={({ field, fieldState }) => (
-                  <Field data-invalid={fieldState.invalid}>
-                    <FieldLabel htmlFor={field.name}>
-                      Section, blank for whole class
-                    </FieldLabel>
-                    <NativeSelect
-                      id={field.name}
-                      value={field.value ?? ""}
-                      onChange={(event) => {
-                        const next =
-                          event.target.value === "" ? null : event.target.value;
-                        field.onChange(next);
-                      }}
-                      onBlur={field.onBlur}
-                      aria-invalid={fieldState.invalid}>
-                      <NativeSelectOption value="">
-                        Whole class
-                      </NativeSelectOption>
-                      {visibleSections.map((section) => (
-                        <NativeSelectOption
-                          key={section.id}
-                          value={section.id}>
-                          {section.name}
+                render={({ field, fieldState }) => {
+                  const showError =
+                    fieldState.invalid && (fieldState.isTouched || isSubmitted);
+                  return (
+                    <Field data-invalid={showError}>
+                      <FieldLabel htmlFor={field.name}>
+                        Section, blank for whole class
+                      </FieldLabel>
+                      <NativeSelect
+                        id={field.name}
+                        value={field.value ?? ""}
+                        onChange={(event) => {
+                          const next =
+                            event.target.value === "" ?
+                              null
+                            : event.target.value;
+                          field.onChange(next);
+                        }}
+                        onBlur={field.onBlur}
+                        aria-invalid={showError}>
+                        <NativeSelectOption value="">
+                          Whole class
                         </NativeSelectOption>
-                      ))}
-                    </NativeSelect>
-                    <FieldError errors={[fieldState.error]} />
-                  </Field>
-                )}
+                        {visibleSections.map((section) => (
+                          <NativeSelectOption
+                            key={section.id}
+                            value={section.id}>
+                            {section.name}
+                          </NativeSelectOption>
+                        ))}
+                      </NativeSelect>
+                      {showError ?
+                        <FieldError errors={[fieldState.error]} />
+                      : null}
+                    </Field>
+                  );
+                }}
               />
               <Controller
                 name="subjectId"
                 control={control}
-                render={({ field, fieldState }) => (
-                  <Field data-invalid={fieldState.invalid}>
-                    <FieldLabel htmlFor={field.name}>Subject</FieldLabel>
-                    <NativeSelect
-                      id={field.name}
-                      value={field.value}
-                      onChange={field.onChange}
-                      onBlur={field.onBlur}
-                      aria-invalid={fieldState.invalid}>
-                      <NativeSelectOption value="">
-                        Pick a subject
-                      </NativeSelectOption>
-                      {visibleSubjects.map((subject) => (
-                        <NativeSelectOption
-                          key={subject.id}
-                          value={subject.id}>
-                          {`${subject.name} (${subject.code})`}
+                render={({ field, fieldState }) => {
+                  const showError =
+                    fieldState.invalid && (fieldState.isTouched || isSubmitted);
+                  return (
+                    <Field data-invalid={showError}>
+                      <FieldLabel htmlFor={field.name}>Subject</FieldLabel>
+                      <NativeSelect
+                        id={field.name}
+                        value={field.value}
+                        onChange={field.onChange}
+                        onBlur={field.onBlur}
+                        aria-invalid={showError}>
+                        <NativeSelectOption value="">
+                          Pick a subject
                         </NativeSelectOption>
-                      ))}
-                    </NativeSelect>
-                    {!classId ?
-                      <p className="text-muted-foreground text-xs">
-                        Pick a class to see its subjects.
-                      </p>
-                    : visibleSubjects.length === 0 ?
-                      <p className="text-muted-foreground text-xs">
-                        No subjects mapped to this class yet. Map one in
-                        Subjects first.
-                      </p>
-                    : null}
-                    <FieldError errors={[fieldState.error]} />
-                  </Field>
-                )}
+                        {visibleSubjects.map((subject) => (
+                          <NativeSelectOption
+                            key={subject.id}
+                            value={subject.id}>
+                            {`${subject.name} (${subject.code})`}
+                          </NativeSelectOption>
+                        ))}
+                      </NativeSelect>
+                      {!classId ?
+                        <p className="text-muted-foreground text-xs">
+                          Pick a class to see its subjects.
+                        </p>
+                      : visibleSubjects.length === 0 ?
+                        <p className="text-muted-foreground text-xs">
+                          No subjects mapped to this class yet. Map one in
+                          Subjects first.
+                        </p>
+                      : null}
+                      {showError ?
+                        <FieldError errors={[fieldState.error]} />
+                      : null}
+                    </Field>
+                  );
+                }}
               />
             </div>
             <Controller
               name="instructions"
               control={control}
-              render={({ field, fieldState }) => (
-                <Field data-invalid={fieldState.invalid}>
-                  <FieldLabel htmlFor={field.name}>Instructions</FieldLabel>
-                  <Input
-                    {...field}
-                    value={field.value ?? ""}
-                    id={field.name}
-                    autoComplete="off"
-                    placeholder="Solve all questions, show working"
-                    aria-invalid={fieldState.invalid}
-                  />
-                  <FieldError errors={[fieldState.error]} />
-                </Field>
-              )}
+              render={({ field, fieldState }) => {
+                const showError =
+                  fieldState.invalid && (fieldState.isTouched || isSubmitted);
+                return (
+                  <Field data-invalid={showError}>
+                    <FieldLabel htmlFor={field.name}>Instructions</FieldLabel>
+                    <Input
+                      {...field}
+                      value={field.value ?? ""}
+                      id={field.name}
+                      autoComplete="off"
+                      placeholder="Solve all questions, show working"
+                      aria-invalid={showError}
+                    />
+                    {showError ?
+                      <FieldError errors={[fieldState.error]} />
+                    : null}
+                  </Field>
+                );
+              }}
             />
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <Controller
                 name="dueDate"
                 control={control}
-                render={({ field, fieldState }) => (
-                  <Field data-invalid={fieldState.invalid}>
-                    <FieldLabel htmlFor={field.name}>Due date</FieldLabel>
-                    <DatePickerField
-                      ariaInvalid={fieldState.invalid}
-                      id={field.name}
-                      onBlur={field.onBlur}
-                      onChange={field.onChange}
-                      value={field.value ?? ""}
-                    />
-                    <FieldError errors={[fieldState.error]} />
-                  </Field>
-                )}
+                render={({ field, fieldState }) => {
+                  const showError =
+                    fieldState.invalid && (fieldState.isTouched || isSubmitted);
+                  return (
+                    <Field data-invalid={showError}>
+                      <FieldLabel htmlFor={field.name}>Due date</FieldLabel>
+                      <DatePickerField
+                        ariaInvalid={showError}
+                        id={field.name}
+                        onBlur={field.onBlur}
+                        onChange={field.onChange}
+                        value={field.value ?? ""}
+                      />
+                      {showError ?
+                        <FieldError errors={[fieldState.error]} />
+                      : null}
+                    </Field>
+                  );
+                }}
               />
               <Controller
                 name="status"
                 control={control}
-                render={({ field, fieldState }) => (
-                  <Field data-invalid={fieldState.invalid}>
-                    <FieldLabel htmlFor={field.name}>Status</FieldLabel>
-                    <NativeSelect
-                      id={field.name}
-                      value={field.value}
-                      onChange={field.onChange}
-                      onBlur={field.onBlur}
-                      aria-invalid={fieldState.invalid}>
-                      {assignmentStatusNames.map((option) => (
-                        <NativeSelectOption
-                          key={option}
-                          value={option}>
-                          {option}
-                        </NativeSelectOption>
-                      ))}
-                    </NativeSelect>
-                    <FieldError errors={[fieldState.error]} />
-                  </Field>
-                )}
+                render={({ field, fieldState }) => {
+                  const showError =
+                    fieldState.invalid && (fieldState.isTouched || isSubmitted);
+                  return (
+                    <Field data-invalid={showError}>
+                      <FieldLabel htmlFor={field.name}>Status</FieldLabel>
+                      <NativeSelect
+                        id={field.name}
+                        value={field.value}
+                        onChange={field.onChange}
+                        onBlur={field.onBlur}
+                        aria-invalid={showError}>
+                        {assignmentStatusNames.map((option) => (
+                          <NativeSelectOption
+                            key={option}
+                            value={option}>
+                            {option}
+                          </NativeSelectOption>
+                        ))}
+                      </NativeSelect>
+                      {showError ?
+                        <FieldError errors={[fieldState.error]} />
+                      : null}
+                    </Field>
+                  );
+                }}
               />
             </div>
             {errors.root ?

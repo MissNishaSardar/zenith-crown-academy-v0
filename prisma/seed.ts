@@ -240,13 +240,13 @@ const main = async () => {
       endDate: new Date("2026-03-31T00:00:00"),
       name: "2025-2026",
       startDate: new Date("2025-04-01T00:00:00"),
-      status: "CURRENT" as const,
+      status: "CLOSED" as const,
     },
     {
       endDate: new Date("2027-03-31T00:00:00"),
       name: "2026-2027",
       startDate: new Date("2026-04-01T00:00:00"),
-      status: "UPCOMING" as const,
+      status: "CURRENT" as const,
     },
   ];
   for (const year of yearSeeds) {
@@ -255,22 +255,47 @@ const main = async () => {
         ...year,
         currentGuard: year.status === "CURRENT" ? "CURRENT" : null,
       },
-      update: { endDate: year.endDate, startDate: year.startDate },
+      update: {
+        currentGuard: year.status === "CURRENT" ? "CURRENT" : null,
+        endDate: year.endDate,
+        startDate: year.startDate,
+        status: year.status,
+      },
       where: { name: year.name },
     });
   }
+  const allYears = await prisma.academicYear.findMany();
+  const today = new Date();
+  today.setUTCHours(0, 0, 0, 0);
+  const containing = allYears.filter((year) => {
+    const start = new Date(year.startDate);
+    start.setUTCHours(0, 0, 0, 0);
+    const end = new Date(year.endDate);
+    end.setUTCHours(0, 0, 0, 0);
+    return start <= today && today <= end;
+  });
+  const containingOpen = containing.filter((year) => year.status !== "CLOSED");
+  const dateMatch =
+    containingOpen.find((year) => year.status === "CURRENT") ??
+    containingOpen[0] ??
+    null;
   const currentCount = await prisma.academicYear.count({
     where: { status: "CURRENT" },
   });
-  if (currentCount === 0) {
-    const fallback = await prisma.academicYear.findUnique({
-      where: { name: "2025-2026" },
+  if (currentCount === 0 && dateMatch) {
+    await prisma.academicYear.update({
+      data: { currentGuard: "CURRENT", status: "CURRENT" },
+      where: { id: dateMatch.id },
     });
-    if (fallback) {
-      await prisma.academicYear.update({
-        data: { currentGuard: "CURRENT", status: "CURRENT" },
-        where: { id: fallback.id },
-      });
+  } else if (currentCount > 1) {
+    const keep = dateMatch ?? allYears.find((y) => y.status === "CURRENT");
+    for (const year of allYears) {
+      if (year.status === "CURRENT" && year.id !== keep?.id) {
+        await prisma.academicYear.update({
+          data: { currentGuard: null, status: "CLOSED" },
+          where: { id: year.id },
+        });
+      }
     }
   }
   console.log("Seeded roles, user roles, and academic years");
@@ -555,6 +580,12 @@ const main = async () => {
       },
       where: { admissionNo: `${yearPrefix}/002` },
     });
+    await prisma.studentProfile.deleteMany({
+      where: {
+        admissionNo: `${yearPrefix}/003`,
+        userId: { not: studentUser.id },
+      },
+    });
     await prisma.studentProfile.upsert({
       create: {
         address: kabirAddress,
@@ -571,14 +602,14 @@ const main = async () => {
       },
       update: {
         address: kabirAddress,
+        admissionNo: `${yearPrefix}/003`,
         classId: class6.id,
         firstName: student3First,
         lastName: kabirSurname,
         previousSchool: student3School,
-        userId: studentUser.id,
         yearId: currentYear.id,
       },
-      where: { admissionNo: `${yearPrefix}/003` },
+      where: { userId: studentUser.id },
     });
     const crosser = await prisma.studentProfile.findUnique({
       where: { admissionNo: `${yearPrefix}/002` },
@@ -602,8 +633,11 @@ const main = async () => {
 
   const demoSubjects = [
     { code: "ENG", name: "English" },
+    { code: "BEN", name: "Bengali" },
     { code: "MATH", name: "Mathematics" },
     { code: "SCI", name: "Science" },
+    { code: "HIST", name: "History" },
+    { code: "GEO", name: "Geography" },
   ];
   for (const demo of demoSubjects) {
     await prisma.subject.upsert({
@@ -613,8 +647,11 @@ const main = async () => {
     });
   }
   const english = await prisma.subject.findUnique({ where: { code: "ENG" } });
+  const bengali = await prisma.subject.findUnique({ where: { code: "BEN" } });
   const math = await prisma.subject.findUnique({ where: { code: "MATH" } });
   const science = await prisma.subject.findUnique({ where: { code: "SCI" } });
+  const history = await prisma.subject.findUnique({ where: { code: "HIST" } });
+  const geography = await prisma.subject.findUnique({ where: { code: "GEO" } });
   const currentYearForCurriculum =
     (await prisma.academicYear.findFirst({
       where: { status: "CURRENT" },
@@ -622,22 +659,40 @@ const main = async () => {
   const class1ForCurriculum = await prisma.schoolClass.findUnique({
     where: { name: "Class 1" },
   });
+  const class6ForCurriculum = await prisma.schoolClass.findUnique({
+    where: { name: "Class 6" },
+  });
+  const class8ForCurriculum = await prisma.schoolClass.findUnique({
+    where: { name: "Class 8" },
+  });
   const class9ForCurriculum = await prisma.schoolClass.findUnique({
     where: { name: "Class 9" },
   });
   if (
     currentYearForCurriculum &&
     class1ForCurriculum &&
+    class6ForCurriculum &&
+    class8ForCurriculum &&
     class9ForCurriculum &&
     english &&
+    bengali &&
     math &&
-    science
+    science &&
+    history &&
+    geography
   ) {
-    for (const link of [
+    const coreSix = [english, bengali, math, science, history, geography];
+    const links: { classId: string; subjectId: string }[] = [
       { classId: class1ForCurriculum.id, subjectId: english.id },
       { classId: class1ForCurriculum.id, subjectId: math.id },
       { classId: class9ForCurriculum.id, subjectId: science.id },
-    ]) {
+    ];
+    for (const targetClass of [class6ForCurriculum, class8ForCurriculum]) {
+      for (const subject of coreSix) {
+        links.push({ classId: targetClass.id, subjectId: subject.id });
+      }
+    }
+    for (const link of links) {
       await prisma.classSubject.upsert({
         create: {
           classId: link.classId,

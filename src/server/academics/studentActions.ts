@@ -514,6 +514,18 @@ export const createStudent = async (
         yearId: data.yearId,
       },
     });
+    try {
+      await prisma.documentChecklist.createMany({
+        data: [
+          { docType: "BIRTH_CERTIFICATE", label: "", studentId: row.id },
+          { docType: "MEDICAL", label: "", studentId: row.id },
+          { docType: "PHOTO", label: "", studentId: row.id },
+          { docType: "TRANSFER_CERTIFICATE", label: "", studentId: row.id },
+        ],
+      });
+    } catch {
+      // Checklist rows are best effort; admission can still proceed.
+    }
     await logAudit({
       action: "create",
       actor,

@@ -133,10 +133,10 @@ const StreamDialog = ({
     handleSubmit,
     reset,
     setError,
-    formState: { errors, isDirty, isSubmitting },
+    formState: { errors, isDirty, isSubmitted, isSubmitting },
   } = useForm<{ classId: string; name: string }>({
     defaultValues: { classId: "", name: "" },
-    mode: "all",
+    mode: "onTouched",
     resolver: zodResolver(streamSchema.omit({ id: true })),
   });
 
@@ -186,46 +186,58 @@ const StreamDialog = ({
             <Controller
               name="name"
               control={control}
-              render={({ field, fieldState }) => (
-                <Field data-invalid={fieldState.invalid}>
-                  <FieldLabel htmlFor={field.name}>Stream name</FieldLabel>
-                  <Input
-                    {...field}
-                    id={field.name}
-                    autoComplete="off"
-                    placeholder="Science"
-                    aria-invalid={fieldState.invalid}
-                  />
-                  <FieldError errors={[fieldState.error]} />
-                </Field>
-              )}
+              render={({ field, fieldState }) => {
+                const showError =
+                  fieldState.invalid && (fieldState.isTouched || isSubmitted);
+                return (
+                  <Field data-invalid={showError}>
+                    <FieldLabel htmlFor={field.name}>Stream name</FieldLabel>
+                    <Input
+                      {...field}
+                      id={field.name}
+                      autoComplete="off"
+                      placeholder="Science"
+                      aria-invalid={showError}
+                    />
+                    {showError ?
+                      <FieldError errors={[fieldState.error]} />
+                    : null}
+                  </Field>
+                );
+              }}
             />
             <Controller
               name="classId"
               control={control}
-              render={({ field, fieldState }) => (
-                <Field data-invalid={fieldState.invalid}>
-                  <FieldLabel htmlFor={field.name}>Class</FieldLabel>
-                  <NativeSelect
-                    id={field.name}
-                    value={field.value}
-                    onChange={field.onChange}
-                    onBlur={field.onBlur}
-                    aria-invalid={fieldState.invalid}>
-                    <NativeSelectOption value="">
-                      Pick a class
-                    </NativeSelectOption>
-                    {classes.map((schoolClass) => (
-                      <NativeSelectOption
-                        key={schoolClass.id}
-                        value={schoolClass.id}>
-                        {schoolClass.name}
+              render={({ field, fieldState }) => {
+                const showError =
+                  fieldState.invalid && (fieldState.isTouched || isSubmitted);
+                return (
+                  <Field data-invalid={showError}>
+                    <FieldLabel htmlFor={field.name}>Class</FieldLabel>
+                    <NativeSelect
+                      id={field.name}
+                      value={field.value}
+                      onChange={field.onChange}
+                      onBlur={field.onBlur}
+                      aria-invalid={showError}>
+                      <NativeSelectOption value="">
+                        Pick a class
                       </NativeSelectOption>
-                    ))}
-                  </NativeSelect>
-                  <FieldError errors={[fieldState.error]} />
-                </Field>
-              )}
+                      {classes.map((schoolClass) => (
+                        <NativeSelectOption
+                          key={schoolClass.id}
+                          value={schoolClass.id}>
+                          {schoolClass.name}
+                        </NativeSelectOption>
+                      ))}
+                    </NativeSelect>
+                    {showError ?
+                      <FieldError errors={[fieldState.error]} />
+                    : null}
+                  </Field>
+                );
+              }}
             />
             {errors.root ?
               <p
@@ -303,10 +315,10 @@ const MapSubjectsDialog = ({
     handleSubmit,
     reset,
     setError,
-    formState: { errors, isDirty, isSubmitting },
+    formState: { errors, isDirty, isSubmitted, isSubmitting },
   } = useForm<MapSubjectsType>({
     defaultValues: { subjectIds: [] },
-    mode: "all",
+    mode: "onTouched",
     resolver: zodResolver(mapSubjectsSchema),
   });
 
@@ -361,46 +373,52 @@ const MapSubjectsDialog = ({
             <Controller
               name="subjectIds"
               control={control}
-              render={({ field, fieldState }) => (
-                <Field data-invalid={fieldState.invalid}>
-                  <FieldLabel>Subjects</FieldLabel>
-                  {candidates.length > 0 ?
-                    <div className="flex flex-col gap-2 rounded-md border px-3.5 py-3">
-                      {candidates.map((subject) => {
-                        const checked = (field.value ?? []).includes(
-                          subject.id,
-                        );
-                        return (
-                          <label
-                            key={subject.id}
-                            className="flex items-center gap-2 text-sm">
-                            <Checkbox
-                              checked={checked}
-                              onCheckedChange={(next) => {
-                                const current = new Set(field.value ?? []);
-                                if (next === true) current.add(subject.id);
-                                else current.delete(subject.id);
-                                field.onChange([...current]);
-                              }}
-                            />
-                            <span>
-                              {subject.name}
-                              <span className="text-muted-foreground">
-                                {` (${subject.code})`}
+              render={({ field, fieldState }) => {
+                const showError =
+                  fieldState.invalid && (fieldState.isTouched || isSubmitted);
+                return (
+                  <Field data-invalid={showError}>
+                    <FieldLabel>Subjects</FieldLabel>
+                    {candidates.length > 0 ?
+                      <div className="flex flex-col gap-2 rounded-md border px-3.5 py-3">
+                        {candidates.map((subject) => {
+                          const checked = (field.value ?? []).includes(
+                            subject.id,
+                          );
+                          return (
+                            <label
+                              key={subject.id}
+                              className="flex items-center gap-2 text-sm">
+                              <Checkbox
+                                checked={checked}
+                                onCheckedChange={(next) => {
+                                  const current = new Set(field.value ?? []);
+                                  if (next === true) current.add(subject.id);
+                                  else current.delete(subject.id);
+                                  field.onChange([...current]);
+                                }}
+                              />
+                              <span>
+                                {subject.name}
+                                <span className="text-muted-foreground">
+                                  {` (${subject.code})`}
+                                </span>
                               </span>
-                            </span>
-                          </label>
-                        );
-                      })}
-                    </div>
-                  : <p className="text-muted-foreground text-sm">
-                      No unmapped class subjects left. Map one in Subjects
-                      first.
-                    </p>
-                  }
-                  <FieldError errors={[fieldState.error]} />
-                </Field>
-              )}
+                            </label>
+                          );
+                        })}
+                      </div>
+                    : <p className="text-muted-foreground text-sm">
+                        No unmapped class subjects left. Map one in Subjects
+                        first.
+                      </p>
+                    }
+                    {showError ?
+                      <FieldError errors={[fieldState.error]} />
+                    : null}
+                  </Field>
+                );
+              }}
             />
             {errors.root ?
               <p

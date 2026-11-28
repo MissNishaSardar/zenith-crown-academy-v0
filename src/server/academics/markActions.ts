@@ -287,7 +287,7 @@ export const saveMarksEntry = async (
     if (!enrollment) {
       return {
         errors: {
-          root: "One or more students are not enrolled in this class plus year.",
+          root: "One or more students are not enrolled in this class and year.",
         },
         ok: false,
       };
@@ -295,7 +295,7 @@ export const saveMarksEntry = async (
     if (!isInScope(enrollment)) {
       return {
         errors: {
-          root: "One or more students are outside this paper stream plus picks scope.",
+          root: "One or more students are outside this paper stream and picks scope.",
         },
         ok: false,
       };

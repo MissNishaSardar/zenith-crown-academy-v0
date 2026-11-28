@@ -3,12 +3,13 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Loader2Icon } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Controller, useForm } from "react-hook-form";
 import { z } from "zod";
 
 import { Button } from "@/components/shadcnui/button";
 import DatePickerField from "@/components/Layout/DatePickerField";
+import { Badge } from "@/components/shadcnui/badge";
 import { Card, CardContent } from "@/components/shadcnui/card";
 import { Field, FieldError, FieldLabel } from "@/components/shadcnui/field";
 import { Input } from "@/components/shadcnui/input";
@@ -26,6 +27,7 @@ import {
 } from "@/components/shadcnui/table";
 import LeaveQueueDataTable from "@/components/Academics/LeaveQueueDataTable";
 import { withMinimumLoad } from "@/lib/auth/withMinimumLoad";
+import { notifyError, notifySuccess } from "@/lib/toast";
 import {
   leaveRequestSchema,
   staffAttendanceStatusNames,
@@ -41,10 +43,20 @@ export type LeaveRow = {
   endDate: string;
   id: string;
   reason: string;
+  staffId?: string | null | undefined;
   startDate: string;
   status: string;
+  studentId?: string | null | undefined;
   target: string;
   targetName: string;
+};
+
+export type LeaveCover = {
+  endDate: string;
+  id: string;
+  staffId: string | null;
+  startDate: string;
+  status: string;
 };
 
 export type LeaveOption = {
@@ -55,6 +67,7 @@ export type LeaveOption = {
 type LeaveWorkspaceProps = {
   canDecide: boolean;
   canMarkStaff: boolean;
+  coveringLeaves?: LeaveCover[] | undefined;
   dir: string;
   leaves: LeaveRow[];
   page: number;
@@ -99,6 +112,7 @@ const staffGridSchema = z.object({
 const LeaveWorkspace = ({
   canDecide,
   canMarkStaff,
+  coveringLeaves,
   dir,
   leaves,
   page,
@@ -137,6 +151,8 @@ const LeaveWorkspace = ({
   const {
     control: staffControl,
     handleSubmit: handleStaffSubmit,
+    reset: resetStaffGrid,
+    watch: watchStaffGrid,
     formState: {
       errors: staffErrors,
       isDirty: staffDirty,
@@ -162,6 +178,57 @@ const LeaveWorkspace = ({
     mode: "all",
     resolver: zodResolver(staffGridSchema),
   });
+  const staffGridValues = watchStaffGrid("rows");
+
+  const staffDefaultRows = useMemo(
+    () =>
+      staffOptions.map((option) => {
+        const existing = staffAttendance.find(
+          (row) => row.staffId === option.id,
+        );
+        const status =
+          (
+            existing?.status === "LEAVE" ||
+            existing?.status === "ON_DUTY" ||
+            existing?.status === "PRESENT"
+          ) ?
+            existing.status
+          : "PRESENT";
+        return { staffId: option.id, status };
+      }),
+    [staffAttendance, staffOptions],
+  );
+
+  useEffect(() => {
+    resetStaffGrid({ rows: staffDefaultRows });
+  }, [resetStaffGrid, staffDate, staffDefaultRows]);
+
+  const coverMap = useMemo(() => {
+    const map = new Map<string, { approved: boolean; pending: boolean }>();
+    for (const option of staffOptions) {
+      map.set(option.id, { approved: false, pending: false });
+    }
+    const source: (LeaveRow | LeaveCover)[] =
+      coveringLeaves ?? leaves.filter((leave) => leave.target === "STAFF");
+    for (const leave of source) {
+      const id = leave.staffId ?? null;
+      if (!id || !map.has(id)) continue;
+      if (leave.status !== "APPROVED" && leave.status !== "PENDING") continue;
+      if (leave.startDate > staffDate || leave.endDate < staffDate) continue;
+      const entry = map.get(id);
+      if (!entry) continue;
+      if (leave.status === "APPROVED") entry.approved = true;
+      else entry.pending = true;
+    }
+    return map;
+  }, [coveringLeaves, leaves, staffDate, staffOptions]);
+
+  const hasUncoveredLeave = (staffGridValues ?? []).some((row, index) => {
+    if (row?.status !== "LEAVE") return false;
+    const staffId = staffOptions[index]?.id ?? row?.staffId;
+    if (!staffId) return false;
+    return !(coverMap.get(staffId)?.approved ?? false);
+  });
 
   const onRequestLeave = async (values: LeaveForm) => {
     setMessage(null);
@@ -177,10 +244,13 @@ const LeaveWorkspace = ({
       }),
     );
     if (!result.ok) {
-      setMessage(result.errors.root ?? "Leave request failed.");
+      const message = result.errors.root ?? "Leave request failed.";
+      setMessage(message);
+      notifyError(message);
       return;
     }
     setMessage("Leave request sent.");
+    notifySuccess("Leave request sent.");
     router.refresh();
   };
 
@@ -190,14 +260,16 @@ const LeaveWorkspace = ({
     try {
       const result = await withMinimumLoad(decideLeave({ decision, id }));
       if (!result.ok) {
-        setMessage(
-          result.errors.root ?? result.errors.reason ?? "Decision failed.",
-        );
+        const message =
+          result.errors.root ?? result.errors.reason ?? "Decision failed.";
+        setMessage(message);
+        notifyError(message);
         return;
       }
-      setMessage(
-        decision === "APPROVE" ? "Leave approved." : "Leave rejected.",
-      );
+      const message =
+        decision === "APPROVE" ? "Leave approved." : "Leave rejected.";
+      setMessage(message);
+      notifySuccess(message);
       router.refresh();
     } finally {
       setActingId(null);
@@ -206,6 +278,12 @@ const LeaveWorkspace = ({
 
   const onMarkStaff = async (values: StaffGridForm) => {
     setMessage(null);
+    if (hasUncoveredLeave) {
+      const message = "Leave with no approval on file blocks save.";
+      setMessage(message);
+      notifyError(message);
+      return;
+    }
     const result = await withMinimumLoad(
       markStaffDay({
         date: staffDate,
@@ -216,10 +294,15 @@ const LeaveWorkspace = ({
       }),
     );
     if (!result.ok) {
-      setMessage(result.errors.root ?? result.errors.date ?? "Save failed.");
+      const message =
+        result.errors.root ?? result.errors.date ?? "Save failed.";
+      setMessage(message);
+      notifyError(message);
       return;
     }
-    setMessage(`Staff day saved for ${result.marked} records.`);
+    const message = `Staff day saved for ${result.marked} records.`;
+    setMessage(message);
+    notifySuccess(message);
     router.refresh();
   };
 
@@ -431,44 +514,88 @@ const LeaveWorkspace = ({
                     </TableRow>
                   </TableHeader>
                   <TableBody>
-                    {staffOptions.map((option, index) => (
-                      <TableRow key={option.id}>
-                        <TableCell>{option.label}</TableCell>
-                        <TableCell>
-                          <Controller
-                            name={`rows.${index}.status`}
-                            control={staffControl}
-                            render={({ field, fieldState }) => (
-                              <Field data-invalid={fieldState.invalid}>
-                                <NativeSelect
-                                  value={field.value}
-                                  onChange={field.onChange}
-                                  onBlur={field.onBlur}
-                                  aria-invalid={fieldState.invalid}
-                                  aria-label={`Status for ${option.label}`}>
-                                  <NativeSelectOption value="PRESENT">
-                                    Present
-                                  </NativeSelectOption>
-                                  <NativeSelectOption value="LEAVE">
-                                    Leave
-                                  </NativeSelectOption>
-                                  <NativeSelectOption value="ON_DUTY">
-                                    On duty
-                                  </NativeSelectOption>
-                                </NativeSelect>
-                                <FieldError errors={[fieldState.error]} />
-                              </Field>
-                            )}
-                          />
-                        </TableCell>
-                      </TableRow>
-                    ))}
+                    {staffOptions.map((option, index) => {
+                      const cover = coverMap.get(option.id) ?? {
+                        approved: false,
+                        pending: false,
+                      };
+                      const selected = staffGridValues?.[index]?.status;
+                      const showNoApproval =
+                        selected === "LEAVE" && !cover.approved;
+                      return (
+                        <TableRow key={option.id}>
+                          <TableCell>
+                            <span>{option.label}</span>
+                            <span className="mt-1 flex flex-wrap gap-1">
+                              {cover.approved ?
+                                <Badge
+                                  variant="secondary"
+                                  className="w-fit whitespace-nowrap">
+                                  Leave approved
+                                </Badge>
+                              : null}
+                              {cover.pending && !cover.approved ?
+                                <Badge
+                                  variant="outline"
+                                  className="w-fit whitespace-nowrap">
+                                  Leave pending
+                                </Badge>
+                              : null}
+                            </span>
+                          </TableCell>
+                          <TableCell>
+                            <Controller
+                              name={`rows.${index}.status`}
+                              control={staffControl}
+                              render={({ field, fieldState }) => (
+                                <Field data-invalid={fieldState.invalid}>
+                                  <NativeSelect
+                                    value={field.value}
+                                    onChange={field.onChange}
+                                    onBlur={field.onBlur}
+                                    aria-invalid={fieldState.invalid}
+                                    aria-label={`Status for ${option.label}`}>
+                                    <NativeSelectOption value="PRESENT">
+                                      Present
+                                    </NativeSelectOption>
+                                    <NativeSelectOption value="LEAVE">
+                                      {cover.approved ?
+                                        "Leave"
+                                      : "Leave (no approval)"}
+                                    </NativeSelectOption>
+                                    <NativeSelectOption value="ON_DUTY">
+                                      On duty
+                                    </NativeSelectOption>
+                                  </NativeSelect>
+                                  {showNoApproval ?
+                                    <p
+                                      role="alert"
+                                      className="text-destructive mt-1 text-[13px] leading-relaxed">
+                                      Leave with no approval on file
+                                    </p>
+                                  : null}
+                                  <FieldError errors={[fieldState.error]} />
+                                </Field>
+                              )}
+                            />
+                          </TableCell>
+                        </TableRow>
+                      );
+                    })}
                   </TableBody>
                 </Table>
               </div>
+              {hasUncoveredLeave ?
+                <p
+                  role="alert"
+                  className="bg-destructive/10 text-destructive mt-3 rounded-lg px-3.5 py-2.5 text-[13.5px] leading-relaxed">
+                  Leave with no approval on file blocks save. Approve the
+                  request first.
+                </p>
+              : null}
               <Button
                 type="submit"
-                disabled={!staffDirty || staffSubmitting}
+                disabled={!staffDirty || staffSubmitting || hasUncoveredLeave}
                 className="mt-3 w-fit">
                 {staffSubmitting ?
                   <>

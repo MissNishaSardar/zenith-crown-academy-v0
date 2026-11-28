@@ -186,7 +186,7 @@ const ApprovalsPage = async ({ searchParams }: PageProps) => {
               <NativeSelectOption
                 key={option}
                 value={option}>
-                {option}
+                {option.replace(/_/g, " ")}
               </NativeSelectOption>
             ))}
           </NativeSelect>

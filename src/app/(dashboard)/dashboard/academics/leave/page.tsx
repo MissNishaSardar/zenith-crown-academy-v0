@@ -157,6 +157,25 @@ const LeavePage = async ({ searchParams }: PageProps) => {
         where: { date: target },
       })
     : [];
+  const coveringLeaves =
+    target && canMarkStaff ?
+      await prisma.leaveRequest.findMany({
+        select: {
+          endDate: true,
+          id: true,
+          staffId: true,
+          startDate: true,
+          status: true,
+        },
+        take: 300,
+        where: {
+          endDate: { gte: target },
+          startDate: { lte: target },
+          status: { in: ["APPROVED", "PENDING"] },
+          target: "STAFF",
+        },
+      })
+    : [];
 
   return (
     <div className="flex flex-1 flex-col gap-6">
@@ -182,14 +201,23 @@ const LeavePage = async ({ searchParams }: PageProps) => {
       <LeaveWorkspace
         canDecide={canDecide}
         canMarkStaff={canMarkStaff}
+        coveringLeaves={coveringLeaves.map((leave) => ({
+          endDate: leave.endDate.toISOString().slice(0, 10),
+          id: leave.id,
+          staffId: leave.staffId,
+          startDate: leave.startDate.toISOString().slice(0, 10),
+          status: leave.status,
+        }))}
         dir={dir}
         leaves={leaves.map((leave) => ({
           createdAt: leave.createdAt.toISOString().slice(0, 10),
           endDate: leave.endDate.toISOString().slice(0, 10),
           id: leave.id,
           reason: leave.reason,
+          staffId: leave.staffId,
           startDate: leave.startDate.toISOString().slice(0, 10),
           status: leave.status,
+          studentId: leave.studentId,
           target: leave.target,
           targetName:
             leave.target === "STUDENT" && leave.student ?

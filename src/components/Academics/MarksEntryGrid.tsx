@@ -25,6 +25,7 @@ import {
   NativeSelectOption,
 } from "@/components/shadcnui/native-select";
 import { withMinimumLoad } from "@/lib/auth/withMinimumLoad";
+import { notifyError, notifyInfo, notifySuccess } from "@/lib/toast";
 import {
   applyMarksApproval,
   decideMarksApproval,
@@ -150,6 +151,15 @@ const MarksEntryGrid = ({
   const [reopenReason, setReopenReason] = useState("");
   const kinds = useMemo(() => kindsOf(paper), [paper]);
   const hasComponents = kinds.length > 0;
+  const hasRows = rows.length > 0;
+  const hasDraft = useMemo(
+    () => rows.some((row) => row.status === "DRAFT"),
+    [rows],
+  );
+  const hasLocked = useMemo(
+    () => rows.some((row) => row.status !== "DRAFT"),
+    [rows],
+  );
 
   const {
     control,
@@ -250,11 +260,13 @@ const MarksEntryGrid = ({
     }
     const result = await withMinimumLoad(saveMarksEntry(payload as never));
     if (!result.ok) {
-      setFeedback(
-        result.errors.root ?? "Could not save these marks. Try again.",
-      );
+      const message =
+        result.errors.root ?? "Could not save these marks. Try again.";
+      setFeedback(message);
+      notifyError(message);
       return;
     }
+    notifySuccess(`Saved ${result.saved} marks.`);
     router.refresh();
   };
 
@@ -266,9 +278,12 @@ const MarksEntryGrid = ({
         requestMarksSubmit({ paperId: paper.id }),
       );
       if (!result.ok) {
-        setFeedback(result.errors.root ?? "Could not submit.");
+        const message = result.errors.root ?? "Could not submit.";
+        setFeedback(message);
+        notifyError(message);
         return;
       }
+      notifySuccess("Marks submitted for approval.");
       router.refresh();
     } finally {
       setBusy(false);
@@ -283,14 +298,16 @@ const MarksEntryGrid = ({
         requestMarksReopen({ paperId: paper.id, reason: reopenReason }),
       );
       if (!result.ok) {
-        setFeedback(
+        const message =
           result.errors.reason ??
-            result.errors.root ??
-            "Could not request reopen.",
-        );
+          result.errors.root ??
+          "Could not request reopen.";
+        setFeedback(message);
+        notifyError(message);
         return;
       }
       setReopenReason("");
+      notifyInfo("Reopen requested.");
       router.refresh();
     } finally {
       setBusy(false);
@@ -314,9 +331,14 @@ const MarksEntryGrid = ({
         }),
       );
       if (!decided.ok) {
-        setFeedback(decided.errors.root ?? "Could not decide.");
+        const message = decided.errors.root ?? "Could not decide.";
+        setFeedback(message);
+        notifyError(message);
         return;
       }
+      notifySuccess(
+        `Marks ${decision === "APPROVE" ? "approved" : "rejected"}.`,
+      );
       router.refresh();
     } finally {
       setBusy(false);
@@ -334,9 +356,12 @@ const MarksEntryGrid = ({
         }),
       );
       if (!applied.ok) {
-        setFeedback(applied.errors.root ?? "Could not apply.");
+        const message = applied.errors.root ?? "Could not apply.";
+        setFeedback(message);
+        notifyError(message);
         return;
       }
+      notifySuccess("Marks approval applied.");
       router.refresh();
     } finally {
       setBusy(false);
@@ -349,25 +374,29 @@ const MarksEntryGrid = ({
         <CardContent className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex flex-col">
             <span className="font-medium">
-              {paper.subjectName} plus {paper.className} plus {paper.date}
+              {paper.subjectName}, {paper.className}, {paper.date}
             </span>
             <span className="text-muted-foreground text-sm">
-              {paper.examName} plus {paper.yearName} plus max {paper.maxMarks}{" "}
-              pass {paper.passMarks} plus {paper.durationMin} min plus{" "}
-              {paper.examStatus}
+              {paper.examName}, {paper.yearName}, max {paper.maxMarks} pass{" "}
+              {paper.passMarks}, {paper.durationMin} min, {paper.examStatus}
               {hasComponents ?
-                ` plus ${paper.components.map((component) => `${component.kind} ${component.maxMarks}/${component.passMarks}`).join(", ")}`
-              : " plus no components"}
+                `, ${paper.components.map((component) => `${component.kind} ${component.maxMarks}/${component.passMarks}`).join(", ")}`
+              : ", no components"}
             </span>
           </div>
           <div className="flex flex-wrap items-center gap-2">
             <Button
-              disabled={!editable || busy || isSubmitting}
+              disabled={
+                !editable || busy || isSubmitting || !hasRows || !hasDraft
+              }
               onClick={runSubmit}
               size="sm"
               type="button"
               title={
-                editable ?
+                !hasRows ? "No students in scope"
+                : !hasDraft ?
+                  "No draft marks left to submit"
+                : editable ?
                   "Submit for principal approval"
                 : "Locked or principal only"
               }>
@@ -421,7 +450,7 @@ const MarksEntryGrid = ({
                           {source.studentName}
                         </span>
                         <span className="text-muted-foreground text-xs">
-                          {source.sectionName} plus roll {source.rollNo}
+                          {source.sectionName}, roll {source.rollNo}
                         </span>
                       </div>
                     </TableCell>
@@ -522,8 +551,12 @@ const MarksEntryGrid = ({
         </div>
         {rows.length === 0 ?
           <p className="text-muted-foreground text-sm">
-            No students in scope for this paper. Check enrollment plus stream
-            picks.
+            No students in scope for this paper. Check enrollment and stream
+            picks. Check unenrolled queue on Enrollments page.
+          </p>
+        : !hasDraft ?
+          <p className="text-muted-foreground text-sm">
+            No draft marks left to submit. All rows are locked or approved.
           </p>
         : null}
         {errors.root ?
@@ -558,7 +591,7 @@ const MarksEntryGrid = ({
       </form>
       <Card>
         <CardContent className="flex flex-col gap-3">
-          <span className="font-medium">Submit plus reopen</span>
+          <span className="font-medium">Submit and reopen</span>
           {pending.length === 0 ?
             <span className="text-muted-foreground text-sm">
               No pending approvals for this paper.
@@ -568,7 +601,7 @@ const MarksEntryGrid = ({
                 key={approval.id}
                 className="flex flex-col gap-2 rounded-xl border px-3 py-2.5 sm:flex-row sm:items-center sm:justify-between">
                 <span className="text-sm">
-                  {approval.action} plus {approval.status}
+                  {approval.action.replace(/_/g, " ")}, {approval.status}
                 </span>
                 <div className="flex flex-wrap gap-2">
                   {approval.status === "PENDING" ?
@@ -620,14 +653,22 @@ const MarksEntryGrid = ({
               />
             </Field>
             <Button
-              disabled={!canWrite || busy || reopenReason.trim() === ""}
+              disabled={
+                !canWrite || busy || reopenReason.trim() === "" || !hasLocked
+              }
               onClick={runReopen}
               size="sm"
               type="button"
-              variant="outline">
+              variant="outline"
+              title={!hasLocked ? "No locked marks need reopening" : undefined}>
               Request reopen
             </Button>
           </div>
+          {!hasLocked ?
+            <p className="text-muted-foreground text-xs">
+              No locked marks need reopening. Submit draft marks first.
+            </p>
+          : null}
         </CardContent>
       </Card>
     </div>
