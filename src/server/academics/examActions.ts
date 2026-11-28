@@ -179,7 +179,6 @@ const normalizeOptionalId = (value: unknown): string | null => {
 const validateExamScope = async (
   data: examType,
   excludeExamId?: string,
-  isCreate = true,
 ): Promise<
   | { classOrder: number | null; ok: true; streamId: string | null }
   | { errors: Record<string, string>; ok: false }
@@ -232,21 +231,6 @@ const validateExamScope = async (
     !isValidCalendarDate(data.endDate)
   ) {
     return { errors: { startDate: "Enter valid dates." }, ok: false };
-  }
-  if (isCreate) {
-    const todayKey = toTodayKeyUTC();
-    if (data.startDate < todayKey) {
-      return {
-        errors: { startDate: "Pick today or a future start date." },
-        ok: false,
-      };
-    }
-    if (data.endDate < todayKey) {
-      return {
-        errors: { endDate: "Pick today or a future end date." },
-        ok: false,
-      };
-    }
   }
   const start = toMidnightUTC(data.startDate);
   const end = toMidnightUTC(data.endDate);
@@ -369,7 +353,7 @@ export const updateExam = async (
     };
   }
   const data = parsed.data;
-  const scope = await validateExamScope(data, target.id, false);
+  const scope = await validateExamScope(data, target.id);
   if (!scope.ok) return scope;
   const { actor } = await requireExamManager();
   const before = toSafeExam(target);
@@ -532,7 +516,6 @@ export const transitionExamStatus = async (
 const validatePaperScope = async (
   data: examPaperType,
   excludePaperId?: string,
-  isCreate = true,
 ): Promise<
   { examId: string; ok: true } | { errors: Record<string, string>; ok: false }
 > => {
@@ -599,9 +582,6 @@ const validatePaperScope = async (
   }
   if (!datePattern.test(data.date) || !isValidCalendarDate(data.date)) {
     return { errors: { date: "Enter a valid date." }, ok: false };
-  }
-  if (isCreate && data.date < toTodayKeyUTC()) {
-    return { errors: { date: "Pick today or a future date." }, ok: false };
   }
   const paperDate = toMidnightUTC(data.date);
   const start = new Date(exam.startDate);
@@ -729,7 +709,7 @@ export const updateExamPaper = async (
     };
   }
   const data = parsed.data;
-  const scope = await validatePaperScope(data, target.id, false);
+  const scope = await validatePaperScope(data, target.id);
   if (!scope.ok) return scope;
   const { actor } = await requireExamManager();
   const before = toSafePaper(target);

@@ -6,88 +6,246 @@ import { useEffect, useState } from "react";
 import type { Route } from "next";
 import { getCoreRowModel, useLegacyTable } from "@tanstack/react-table/legacy";
 import { legacyCreateColumnHelper } from "@tanstack/react-table/legacy";
-import { Button } from "@/components/shadcnui/button";
+import { Button, buttonVariants } from "@/components/shadcnui/button";
 import { Badge } from "@/components/shadcnui/badge";
 import { Card, CardContent } from "@/components/shadcnui/card";
+import { cn } from "@/lib/utils";
 import DataTable, {
-  DataTablePagination,
   DataTableSortButton,
 } from "@/components/DataTable/DataTable";
-import { Field, FieldLabel } from "@/components/shadcnui/field";
 import { Input } from "@/components/shadcnui/input";
-import {
-  NativeSelect,
-  NativeSelectOption,
-} from "@/components/shadcnui/native-select";
+import SeatMeter, {
+  type ClassOverviewRow,
+} from "@/components/Academics/SeatMeter";
+import ClassesStats, {
+  type ClassesStatsData,
+} from "@/components/Academics/ClassesStats";
 
-export type ClassRow = {
+export type CardsGroup = {
   band: string;
-  id: string;
-  isActive: boolean;
-  name: string;
-  order: number;
+  label: string;
+  rows: ClassOverviewRow[];
 };
 
 type ClassesListProps = {
   band: string;
+  cardsGroups: CardsGroup[];
   dir: string;
-  page: number;
-  pageSize: number;
-  rows: ClassRow[];
+  needsSetup: boolean;
   search: string;
   sort: string;
+  stats: ClassesStatsData;
   total: number;
-  totalPages: number;
+  yearId: string;
+  yearName: string;
 };
 
-const columnHelper = legacyCreateColumnHelper<ClassRow>();
+const bandPills = [
+  { label: "All", value: "all" },
+  { label: "Pre-primary", value: "PRE_PRIMARY" },
+  { label: "Primary", value: "PRIMARY" },
+  { label: "Middle", value: "MIDDLE" },
+  { label: "Secondary", value: "SECONDARY" },
+  { label: "Senior secondary", value: "SENIOR_SECONDARY" },
+];
 
-const classesColumns = columnHelper.columns([
-  columnHelper.accessor("order", {
-    cell: ({ getValue }) => <span className="font-medium">{getValue()}</span>,
-    header: ({ column }) => (
-      <DataTableSortButton
-        column={column}
-        label="Order"
-      />
-    ),
-  }),
-  columnHelper.accessor("name", {
-    cell: ({ getValue }) => <span className="font-medium">{getValue()}</span>,
-    header: ({ column }) => (
-      <DataTableSortButton
-        column={column}
-        label="Class"
-      />
-    ),
-  }),
-  columnHelper.accessor("band", {
-    cell: ({ getValue }) => (
-      <Badge
-        variant="secondary"
-        className="w-fit whitespace-nowrap">
-        {String(getValue()).replaceAll("_", " ")}
-      </Badge>
-    ),
-    header: ({ column }) => (
-      <DataTableSortButton
-        column={column}
-        label="Band"
-      />
-    ),
-  }),
-]);
+const columnHelper = legacyCreateColumnHelper<ClassOverviewRow>();
+
+type BandLedgerTableProps = {
+  dir: string;
+  group: CardsGroup;
+  onSortChange: (nextSort: string, nextDir: string) => void;
+  sort: string;
+  yearId: string;
+};
+
+const BandLedgerTable = ({
+  dir,
+  group,
+  onSortChange,
+  sort,
+  yearId,
+}: BandLedgerTableProps) => {
+  const columns = [
+    columnHelper.accessor("name", {
+      cell: ({ getValue }) => <span className="font-medium">{getValue()}</span>,
+      header: ({ column }) => (
+        <DataTableSortButton
+          column={column}
+          label="Class"
+        />
+      ),
+    }),
+    columnHelper.accessor("hasTeacher", {
+      cell: ({ row }) =>
+        row.original.sectionCount === 0 ?
+          <span className="text-sm font-medium text-amber-600 dark:text-amber-400">
+            No sections
+          </span>
+        : !row.original.hasTeacher ?
+          <span className="text-sm font-medium text-amber-600 dark:text-amber-400">
+            No teacher
+          </span>
+        : <span className="text-muted-foreground text-sm">Staffed</span>,
+      enableSorting: false,
+      header: "Staffing",
+      id: "teacher",
+    }),
+    columnHelper.accessor("sectionCount", {
+      cell: ({ getValue }) => {
+        const count = getValue();
+        return (
+          <span className="text-muted-foreground text-sm whitespace-nowrap">
+            {count === 0 ?
+              "No sections"
+            : `${count} ${count === 1 ? "section" : "sections"}`}
+          </span>
+        );
+      },
+      header: ({ column }) => (
+        <DataTableSortButton
+          column={column}
+          label="Sections"
+        />
+      ),
+      id: "sections",
+    }),
+    columnHelper.accessor("enrolled", {
+      cell: ({ getValue, row }) => (
+        <SeatMeter
+          capacity={row.original.capacity}
+          enrolled={getValue()}
+        />
+      ),
+      header: ({ column }) => (
+        <DataTableSortButton
+          column={column}
+          label="Seats"
+        />
+      ),
+      id: "seats",
+    }),
+    columnHelper.accessor("subjectCount", {
+      cell: ({ getValue }) => {
+        const count = getValue();
+        return count === 0 ?
+            <span className="text-sm font-medium whitespace-nowrap text-amber-600 dark:text-amber-400">
+              No subjects
+            </span>
+          : <span className="text-muted-foreground text-sm whitespace-nowrap">
+              {count} {count === 1 ? "subject" : "subjects"}
+            </span>;
+      },
+      header: ({ column }) => (
+        <DataTableSortButton
+          column={column}
+          label="Subjects"
+        />
+      ),
+      id: "subjects",
+    }),
+    columnHelper.accessor("fixCount", {
+      cell: ({ getValue }) => {
+        const count = getValue();
+        return count === 0 ?
+            <Badge variant="secondary">Ready</Badge>
+          : <span className="text-sm font-medium whitespace-nowrap text-amber-600 dark:text-amber-400">
+              {count === 1 ? "1 to fix" : `${count} to fix`}
+            </span>;
+      },
+      header: ({ column }) => (
+        <DataTableSortButton
+          column={column}
+          label="Setup"
+        />
+      ),
+      id: "fix",
+    }),
+    columnHelper.accessor("id", {
+      cell: ({ row }) => {
+        const sectionsHref = `/dashboard/academics/sections?yearId=${encodeURIComponent(yearId)}&classId=${encodeURIComponent(row.original.id)}`;
+        const enrollmentsHref = `/dashboard/academics/enrollments?yearId=${encodeURIComponent(yearId)}&classId=${encodeURIComponent(row.original.id)}`;
+        const linkClass = cn(
+          buttonVariants({ size: "sm", variant: "outline" }),
+        );
+        return (
+          <span className="flex flex-wrap gap-1.5">
+            <a
+              className={linkClass}
+              href={sectionsHref}>
+              Sections
+            </a>
+            <a
+              className={linkClass}
+              href={enrollmentsHref}>
+              Enrolments
+            </a>
+          </span>
+        );
+      },
+      enableSorting: false,
+      header: "Open",
+      id: "open",
+    }),
+  ];
+
+  const table = useLegacyTable({
+    autoResetPageIndex: false,
+    columns,
+    data: group.rows,
+    getCoreRowModel: getCoreRowModel(),
+    getRowId: (row) => row.id,
+    manualSorting: true,
+    onSortingChange: (updater) => {
+      const current = [{ desc: dir === "desc", id: sort }];
+      const next = typeof updater === "function" ? updater(current) : updater;
+      const first = next[0];
+      if (!first) {
+        onSortChange("order", "asc");
+        return;
+      }
+      onSortChange(first.id, first.desc ? "desc" : "asc");
+    },
+    state: {
+      sorting: [{ desc: dir === "desc", id: sort }],
+    },
+  });
+
+  const capacity = group.rows.reduce((sum, row) => sum + row.capacity, 0);
+  const enrolled = group.rows.reduce((sum, row) => sum + row.enrolled, 0);
+  const percent = capacity > 0 ? Math.round((enrolled / capacity) * 100) : 0;
+
+  return (
+    <section className="flex flex-col gap-3">
+      <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+        <h2 className="text-foreground text-sm font-semibold">{group.label}</h2>
+        <span className="text-muted-foreground text-sm tabular-nums">
+          {group.rows.length} {group.rows.length === 1 ? "class" : "classes"} ·{" "}
+          {enrolled} of {capacity} seats · {percent}% full
+        </span>
+      </div>
+      <div className="overflow-hidden rounded-xl border">
+        <DataTable
+          emptyMessage="No classes match these filters."
+          minWidthClass="min-w-[880px]"
+          table={table}
+        />
+      </div>
+    </section>
+  );
+};
 
 const ClassesList = ({
   band: initialBand,
+  cardsGroups,
   dir,
-  page,
-  pageSize,
-  rows,
+  needsSetup: initialNeedsSetup,
   search: initialSearch,
   sort,
+  stats,
   total,
-  totalPages,
+  yearId,
+  yearName,
 }: ClassesListProps) => {
   const router = useRouter();
   const pathname = usePathname();
@@ -102,129 +260,141 @@ const ClassesList = ({
     setSearch(urlSearch);
   }
   const band = searchParams.get("band") ?? initialBand;
+  const needsSetupActive =
+    (searchParams.get("needsSetup") ?? (initialNeedsSetup ? "1" : null)) ===
+    "1";
+
+  const buildParams = (overrides?: {
+    band?: string;
+    dir?: string | null;
+    needsSetup?: boolean;
+    searchValue?: string;
+    sort?: string | null;
+  }): URLSearchParams => {
+    const params = new URLSearchParams();
+    const searchValue = overrides?.searchValue ?? search;
+    if (searchValue.trim()) params.set("search", searchValue.trim());
+    const nextBand = overrides?.band ?? band;
+    if (nextBand !== "all") params.set("band", nextBand);
+    const nextNeedsSetup = overrides?.needsSetup ?? needsSetupActive;
+    if (nextNeedsSetup) params.set("needsSetup", "1");
+    const nextSort = overrides?.sort ?? sort;
+    const nextDir = overrides?.dir ?? dir;
+    if (nextSort !== "order" || nextDir !== "asc") {
+      params.set("sort", nextSort);
+      params.set("dir", nextDir);
+    }
+    return params;
+  };
 
   useEffect(() => {
     if (search.trim() === urlSearch) return;
     const timer = setTimeout(() => {
-      const params = new URLSearchParams();
-      if (search.trim()) params.set("search", search.trim());
-      if (band !== "all") params.set("band", band);
-      params.set("page", "1");
+      const params = buildParams({ searchValue: search });
       router.replace(`${pathname}?${params.toString()}` as Route);
     }, 500);
     return () => clearTimeout(timer);
-  }, [search, band, urlSearch, pathname, router]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [search, urlSearch, pathname, router]);
 
-  const table = useLegacyTable({
-    autoResetPageIndex: false,
-    columns: classesColumns,
-    data: rows,
-    getCoreRowModel: getCoreRowModel(),
-    getRowId: (row) => row.id,
-    manualPagination: true,
-    manualSorting: true,
-    onSortingChange: (updater) => {
-      const current = [{ desc: dir === "desc", id: sort }];
-      const next = typeof updater === "function" ? updater(current) : updater;
-      const first = next[0];
-      const params = new URLSearchParams();
-      if (search.trim()) params.set("search", search.trim());
-      if (band !== "all") params.set("band", band);
-      if (first && (first.id !== "order" || first.desc)) {
-        params.set("sort", first.id);
-        params.set("dir", first.desc ? "desc" : "asc");
-      }
-      params.set("page", "1");
-      router.replace(`${pathname}?${params.toString()}` as Route);
-    },
-    pageCount: totalPages,
-    state: {
-      pagination: { pageIndex: page - 1, pageSize },
-      sorting: [{ desc: dir === "desc", id: sort }],
-    },
-  });
-
-  const goPage = (nextPage: number) => {
-    const params = new URLSearchParams();
-    if (search.trim()) params.set("search", search.trim());
-    if (band !== "all") params.set("band", band);
-    if (sort !== "order" || dir !== "asc") {
-      params.set("sort", sort);
-      params.set("dir", dir);
-    }
-    params.set("page", String(nextPage));
+  const handleSortChange = (nextSort: string, nextDir: string) => {
+    const params = buildParams({ dir: nextDir, sort: nextSort });
     router.replace(`${pathname}?${params.toString()}` as Route);
   };
 
+  const filtersClean =
+    search.trim() === "" && band === "all" && !needsSetupActive;
+
   return (
     <div className="flex flex-col gap-4">
+      <div className="flex justify-end">
+        <a
+          className={cn(buttonVariants({ size: "sm", variant: "outline" }))}
+          href="/dashboard/academics/years">
+          Academic year {yearName}
+        </a>
+      </div>
+      <ClassesStats
+        active={needsSetupActive}
+        onToggleSetup={() => {
+          const params = buildParams({ needsSetup: !needsSetupActive });
+          router.replace(`${pathname}?${params.toString()}` as Route);
+        }}
+        stats={stats}
+      />
       <Card>
-        <CardContent className="sm:flex-row sm:items-end sm:gap-4">
-          <Field className="flex-1">
-            <FieldLabel htmlFor="classes-search">Search classes</FieldLabel>
-            <Input
-              autoComplete="off"
-              id="classes-search"
-              onChange={(event) => setSearch(event.target.value)}
-              placeholder="Class name like Class 10"
-              type="search"
-              value={search}
-            />
-          </Field>
-          <Field className="sm:w-auto">
-            <FieldLabel htmlFor="classes-band">Band</FieldLabel>
-            <NativeSelect
-              className="w-full sm:w-44"
-              id="classes-band"
-              onChange={(event) => {
-                const params = new URLSearchParams();
-                if (search.trim()) params.set("search", search.trim());
-                if (event.target.value !== "all")
-                  params.set("band", event.target.value);
-                params.set("page", "1");
-                router.replace(`${pathname}?${params.toString()}` as Route);
-              }}
-              value={band}>
-              <NativeSelectOption value="all">All bands</NativeSelectOption>
-              <NativeSelectOption value="PRE_PRIMARY">
-                Pre primary
-              </NativeSelectOption>
-              <NativeSelectOption value="PRIMARY">Primary</NativeSelectOption>
-              <NativeSelectOption value="MIDDLE">Middle</NativeSelectOption>
-              <NativeSelectOption value="SECONDARY">
-                Secondary
-              </NativeSelectOption>
-              <NativeSelectOption value="SENIOR_SECONDARY">
-                Senior secondary
-              </NativeSelectOption>
-            </NativeSelect>
-          </Field>
-          <Button
-            disabled={search.trim() === "" && band === "all"}
-            onClick={() => {
-              setSearch("");
-              router.replace(`${pathname}?page=1` as Route);
-            }}
-            type="button"
-            variant="outline">
-            Clear
-          </Button>
+        <CardContent className="gap-3">
+          <Input
+            aria-label="Search classes"
+            autoComplete="off"
+            onChange={(event) => setSearch(event.target.value)}
+            placeholder="Search a class, such as Class 6"
+            type="search"
+            value={search}
+          />
+          <div className="flex flex-wrap items-center gap-2">
+            <div
+              aria-label="Filter by band"
+              className="flex flex-wrap items-center gap-2"
+              role="group">
+              {bandPills.map((pill) => (
+                <Button
+                  aria-pressed={band === pill.value}
+                  key={pill.value}
+                  onClick={() => {
+                    const params = buildParams({ band: pill.value });
+                    router.replace(`${pathname}?${params.toString()}` as Route);
+                  }}
+                  size="sm"
+                  type="button"
+                  variant={band === pill.value ? "default" : "outline"}>
+                  {pill.label}
+                </Button>
+              ))}
+            </div>
+            <div className="ml-auto flex items-center gap-2">
+              <Button
+                disabled={filtersClean}
+                onClick={() => {
+                  setSearch("");
+                  router.replace(pathname as Route);
+                }}
+                size="sm"
+                type="button"
+                variant="outline">
+                Clear
+              </Button>
+            </div>
+          </div>
         </CardContent>
       </Card>
-      <div className="overflow-hidden rounded-xl border">
-        <DataTable
-          emptyMessage="No classes match these filters."
-          minWidthClass="min-w-[620px]"
-          table={table}
-        />
-        <DataTablePagination
-          onNext={() => goPage(Math.min(totalPages, page + 1))}
-          onPrevious={() => goPage(Math.max(1, page - 1))}
-          page={page}
-          pageLabel={`Showing ${rows.length} of ${total} classes. Page ${page} of ${totalPages}.`}
-          totalPages={totalPages}
-        />
-      </div>
+      {total === 0 ?
+        <Card>
+          <CardContent>
+            <p className="text-muted-foreground text-sm">
+              No classes match these filters.
+            </p>
+          </CardContent>
+        </Card>
+      : <div className="flex flex-col gap-6">
+          <p className="text-muted-foreground text-sm tabular-nums">
+            Showing {total} of {stats.totalClasses}{" "}
+            {stats.totalClasses === 1 ? "class" : "classes"} in{" "}
+            {cardsGroups.length} {cardsGroups.length === 1 ? "band" : "bands"}.
+            Sorted by {sort} {dir}.
+          </p>
+          {cardsGroups.map((group) => (
+            <BandLedgerTable
+              dir={dir}
+              group={group}
+              key={group.band}
+              onSortChange={handleSortChange}
+              sort={sort}
+              yearId={yearId}
+            />
+          ))}
+        </div>
+      }
     </div>
   );
 };

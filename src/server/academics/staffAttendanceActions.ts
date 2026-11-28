@@ -1,6 +1,5 @@
 "use server";
 
-import { can } from "@/lib/auth/permissions";
 import {
   leaveRequestSchema,
   staffAttendanceSchema,
@@ -62,12 +61,7 @@ const toFieldErrors = (
 const requireStaffMarker = async () => {
   const session = await requireSession();
   const { active } = await getFreshRoleContext(session.user.id);
-  const allowed =
-    active !== null &&
-    (isOfficeStaff(active) ||
-      can(active, "academic:manage-attendance") ||
-      can(active, "academic:manage-discipline") ||
-      can(active, "academic:manage-curriculum"));
+  const allowed = isOfficeStaff(active);
   if (!allowed) {
     await logAudit({
       action: "permission-deny",
@@ -101,11 +95,7 @@ const requireStaffMarker = async () => {
 const requireLeaveDecider = async () => {
   const session = await requireSession();
   const { active } = await getFreshRoleContext(session.user.id);
-  const allowed =
-    active !== null &&
-    (can(active, "academic:manage-attendance") ||
-      can(active, "academic:manage-discipline") ||
-      can(active, "academic:manage-curriculum"));
+  const allowed = active === "principal";
   if (!allowed) {
     await logAudit({
       action: "permission-deny",
@@ -282,6 +272,25 @@ export const requestLeave = async (
   if (!datePattern.test(data.endDate) || !isValidCalendarDate(data.endDate)) {
     return { errors: { endDate: "Pick a valid end date." }, ok: false };
   }
+  if (!isOfficeStaff(active)) {
+    await logAudit({
+      action: "permission-deny",
+      actor: {
+        email: session.user.email,
+        id: session.user.id,
+        role: session.user.role,
+      },
+      after: {
+        active: active ?? null,
+        blocked: true,
+        reason: "leave-request-office-only",
+      },
+      before: null,
+      entity: "leave-request",
+      entityId: null,
+    });
+    throw new ForbiddenError("academic:view");
+  }
   if (data.target === "STUDENT") {
     const student = await prisma.studentProfile.findUnique({
       where: { id: data.studentId ?? "" },
@@ -292,45 +301,6 @@ export const requestLeave = async (
         ok: false,
       };
     }
-    const guardian = await prisma.guardian.findFirst({
-      where: { userId: session.user.id },
-    });
-    const linked =
-      guardian ?
-        await prisma.studentGuardianLink.findUnique({
-          where: {
-            studentId_guardianId: {
-              guardianId: guardian.id,
-              studentId: student.id,
-            },
-          },
-        })
-      : null;
-    const staffAllowed =
-      active !== null &&
-      (isOfficeStaff(active) ||
-        can(active, "academic:manage-attendance") ||
-        can(active, "academic:manage-discipline") ||
-        can(active, "academic:manage-curriculum"));
-    if (!linked && !staffAllowed) {
-      await logAudit({
-        action: "permission-deny",
-        actor: {
-          email: session.user.email,
-          id: session.user.id,
-          role: session.user.role,
-        },
-        after: {
-          blocked: true,
-          reason: "leave-student-denied",
-          studentId: student.id,
-        },
-        before: null,
-        entity: "leave-request",
-        entityId: null,
-      });
-      throw new ForbiddenError("academic:view");
-    }
   } else {
     const staff = await prisma.staffProfile.findUnique({
       where: { id: data.staffId ?? "" },
@@ -340,32 +310,6 @@ export const requestLeave = async (
         errors: { staffId: "This staff member no longer exists." },
         ok: false,
       };
-    }
-    const self = staff.userId === session.user.id;
-    const staffAllowed =
-      active !== null &&
-      (isOfficeStaff(active) ||
-        can(active, "academic:manage-attendance") ||
-        can(active, "academic:manage-discipline") ||
-        can(active, "academic:manage-curriculum"));
-    if (!self && !staffAllowed) {
-      await logAudit({
-        action: "permission-deny",
-        actor: {
-          email: session.user.email,
-          id: session.user.id,
-          role: session.user.role,
-        },
-        after: {
-          blocked: true,
-          reason: "leave-staff-denied",
-          staffId: staff.id,
-        },
-        before: null,
-        entity: "leave-request",
-        entityId: null,
-      });
-      throw new ForbiddenError("academic:view");
     }
   }
   const row = await prisma.leaveRequest.create({
@@ -593,13 +537,7 @@ export const getLeaveInbox = async (): Promise<
 > => {
   const session = await requireSession();
   const { active } = await getFreshRoleContext(session.user.id);
-  const manager =
-    active !== null &&
-    (isOfficeStaff(active) ||
-      can(active, "academic:manage-attendance") ||
-      can(active, "academic:manage-discipline") ||
-      can(active, "academic:manage-curriculum") ||
-      can(active, "system:manage"));
+  const manager = active === "office_staff" || active === "principal";
   if (manager) {
     const leaves = await prisma.leaveRequest.findMany({
       orderBy: [{ createdAt: "desc" }],

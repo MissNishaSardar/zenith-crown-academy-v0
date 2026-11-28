@@ -158,16 +158,30 @@ const StreamDialog = ({
 
   return (
     <>
-      <Button
-        disabled={!canWrite}
-        onClick={() => {
-          reset({ classId: "", name: "" });
-          setOpen(true);
-        }}
-        type="button"
-        title={canWrite ? undefined : "Principal only"}>
-        New stream
-      </Button>
+      <span className="flex flex-col gap-1">
+        <Button
+          disabled={!canWrite}
+          onClick={() => {
+            reset({ classId: "", name: "" });
+            setOpen(true);
+          }}
+          type="button"
+          title={
+            canWrite ? undefined : (
+              "You need manage curriculum access to do this. Ask an administrator for access."
+            )
+          }
+          aria-describedby={canWrite ? undefined : "streams-new-note"}>
+          New stream
+        </Button>
+        {!canWrite ?
+          <span
+            id="streams-new-note"
+            className="text-muted-foreground text-xs">
+            Ask an administrator for access.
+          </span>
+        : null}
+      </span>
       <Dialog
         open={open}
         onOpenChange={setOpen}>
@@ -175,8 +189,9 @@ const StreamDialog = ({
           <DialogHeader>
             <DialogTitle>New stream</DialogTitle>
             <DialogDescription>
-              Tracks exist for Class 11 and 12 only. Map subjects after
-              creating.
+              One class per stream, for Class 11 and 12 only. Create the same
+              name under each class, such as Science in Class 11 and Science in
+              Class 12, then keep the same name when promoting to Class 12.
             </DialogDescription>
           </DialogHeader>
           <form
@@ -341,18 +356,34 @@ const MapSubjectsDialog = ({
 
   return (
     <>
-      <Button
-        disabled={!canWrite}
-        onClick={() => {
-          reset({ subjectIds: [] });
-          setOpen(true);
-        }}
-        size="sm"
-        type="button"
-        variant="outline"
-        title={canWrite ? undefined : "Principal only"}>
-        Map subjects
-      </Button>
+      <span className="flex flex-col gap-1">
+        <Button
+          disabled={!canWrite}
+          onClick={() => {
+            reset({ subjectIds: [] });
+            setOpen(true);
+          }}
+          size="sm"
+          type="button"
+          variant="outline"
+          title={
+            canWrite ? undefined : (
+              "You need manage curriculum access to do this. Ask an administrator for access."
+            )
+          }
+          aria-describedby={
+            canWrite ? undefined : `streams-map-note-${stream.id}`
+          }>
+          Map subjects
+        </Button>
+        {!canWrite ?
+          <span
+            id={`streams-map-note-${stream.id}`}
+            className="text-muted-foreground text-xs">
+            Ask an administrator for access.
+          </span>
+        : null}
+      </span>
       <Dialog
         open={open}
         onOpenChange={setOpen}>

@@ -122,33 +122,53 @@ const LeaveQueueDataTable = ({
       cell: ({ row }) => {
         const leave = row.original;
         const busy = actingId === leave.id;
-        const disabled = !canDecide || leave.status !== "PENDING" || busy;
+        const isPending = leave.status === "PENDING";
+        const disabled = !canDecide || !isPending || busy;
+        const noteId = `leave-decide-note-${leave.id}`;
+        const reason =
+          !canDecide ? "Ask an administrator for access."
+          : busy ? "Working on this request"
+          : !isPending ? "Already decided. Only pending leave can be decided."
+          : "Approve or reject this leave";
         return (
-          <span className="flex gap-2">
-            <Button
-              disabled={disabled}
-              onClick={() => onDecide(leave.id, "APPROVE")}
-              size="sm"
-              type="button"
-              variant="outline">
-              {busy ?
-                <>
-                  <Loader2Icon
-                    aria-hidden="true"
-                    className="animate-spin"
-                  />
-                  Working
-                </>
-              : "Approve"}
-            </Button>
-            <Button
-              disabled={disabled}
-              onClick={() => onDecide(leave.id, "REJECT")}
-              size="sm"
-              type="button"
-              variant="ghost">
-              Reject
-            </Button>
+          <span className="flex flex-col gap-1">
+            <span className="flex gap-2">
+              <Button
+                disabled={disabled}
+                onClick={() => onDecide(leave.id, "APPROVE")}
+                size="sm"
+                type="button"
+                variant="outline"
+                title={reason}
+                aria-describedby={disabled && !busy ? noteId : undefined}>
+                {busy ?
+                  <>
+                    <Loader2Icon
+                      aria-hidden="true"
+                      className="animate-spin"
+                    />
+                    Working
+                  </>
+                : "Approve"}
+              </Button>
+              <Button
+                disabled={disabled}
+                onClick={() => onDecide(leave.id, "REJECT")}
+                size="sm"
+                type="button"
+                variant="ghost"
+                title={reason}
+                aria-describedby={disabled && !busy ? noteId : undefined}>
+                Reject
+              </Button>
+            </span>
+            {disabled && !busy ?
+              <span
+                id={noteId}
+                className="text-muted-foreground text-xs">
+                {reason}
+              </span>
+            : null}
           </span>
         );
       },

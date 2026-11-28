@@ -38,7 +38,7 @@ const firstParam = (value: string | string[] | undefined): string =>
 const ACTIVE_ENROLLMENT = ["ENROLLED", "PROMOTED", "REPEATED"] as const;
 
 const MarksPage = async ({ searchParams }: PageProps) => {
-  const session = await requirePermission("academic:view");
+  const session = await requirePermission("academic:manage-exams");
   const { active } = await getFreshRoleContext(session.user.id);
   const canWrite = active !== null && can(active, "academic:manage-exams");
 

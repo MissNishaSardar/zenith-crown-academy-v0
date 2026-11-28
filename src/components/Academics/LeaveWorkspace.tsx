@@ -67,6 +67,7 @@ export type LeaveOption = {
 type LeaveWorkspaceProps = {
   canDecide: boolean;
   canMarkStaff: boolean;
+  canRequest: boolean;
   coveringLeaves?: LeaveCover[] | undefined;
   dir: string;
   leaves: LeaveRow[];
@@ -112,6 +113,7 @@ const staffGridSchema = z.object({
 const LeaveWorkspace = ({
   canDecide,
   canMarkStaff,
+  canRequest,
   coveringLeaves,
   dir,
   leaves,
@@ -311,163 +313,165 @@ const LeaveWorkspace = ({
       {message ?
         <p className="rounded-lg border px-3.5 py-2.5 text-sm">{message}</p>
       : null}
-      <Card>
-        <CardContent className="flex-col gap-3">
-          <p className="text-sm font-medium">Request leave</p>
-          <form
-            onSubmit={handleSubmit(onRequestLeave)}
-            noValidate
-            className="flex flex-col gap-3">
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              <Controller
-                name="target"
-                control={control}
-                render={({ field, fieldState }) => (
-                  <Field data-invalid={fieldState.invalid}>
-                    <FieldLabel htmlFor={field.name}>Target</FieldLabel>
-                    <NativeSelect
-                      id={field.name}
-                      value={field.value}
-                      onChange={field.onChange}
-                      onBlur={field.onBlur}
-                      aria-invalid={fieldState.invalid}>
-                      <NativeSelectOption value="STUDENT">
-                        Student
-                      </NativeSelectOption>
-                      <NativeSelectOption value="STAFF">
-                        Staff
-                      </NativeSelectOption>
-                    </NativeSelect>
-                    <FieldError errors={[fieldState.error]} />
-                  </Field>
-                )}
-              />
-              {target === "STUDENT" ?
+      {canRequest ?
+        <Card>
+          <CardContent className="flex-col gap-3">
+            <p className="text-sm font-medium">Request leave</p>
+            <form
+              onSubmit={handleSubmit(onRequestLeave)}
+              noValidate
+              className="flex flex-col gap-3">
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <Controller
-                  name="studentId"
+                  name="target"
                   control={control}
                   render={({ field, fieldState }) => (
                     <Field data-invalid={fieldState.invalid}>
-                      <FieldLabel htmlFor={field.name}>Student</FieldLabel>
+                      <FieldLabel htmlFor={field.name}>Target</FieldLabel>
                       <NativeSelect
                         id={field.name}
-                        value={field.value ?? ""}
+                        value={field.value}
                         onChange={field.onChange}
                         onBlur={field.onBlur}
                         aria-invalid={fieldState.invalid}>
-                        {studentOptions.map((option) => (
-                          <NativeSelectOption
-                            key={option.id}
-                            value={option.id}>
-                            {option.label}
-                          </NativeSelectOption>
-                        ))}
+                        <NativeSelectOption value="STUDENT">
+                          Student
+                        </NativeSelectOption>
+                        <NativeSelectOption value="STAFF">
+                          Staff
+                        </NativeSelectOption>
                       </NativeSelect>
                       <FieldError errors={[fieldState.error]} />
                     </Field>
                   )}
                 />
-              : <Controller
-                  name="staffId"
+                {target === "STUDENT" ?
+                  <Controller
+                    name="studentId"
+                    control={control}
+                    render={({ field, fieldState }) => (
+                      <Field data-invalid={fieldState.invalid}>
+                        <FieldLabel htmlFor={field.name}>Student</FieldLabel>
+                        <NativeSelect
+                          id={field.name}
+                          value={field.value ?? ""}
+                          onChange={field.onChange}
+                          onBlur={field.onBlur}
+                          aria-invalid={fieldState.invalid}>
+                          {studentOptions.map((option) => (
+                            <NativeSelectOption
+                              key={option.id}
+                              value={option.id}>
+                              {option.label}
+                            </NativeSelectOption>
+                          ))}
+                        </NativeSelect>
+                        <FieldError errors={[fieldState.error]} />
+                      </Field>
+                    )}
+                  />
+                : <Controller
+                    name="staffId"
+                    control={control}
+                    render={({ field, fieldState }) => (
+                      <Field data-invalid={fieldState.invalid}>
+                        <FieldLabel htmlFor={field.name}>Staff</FieldLabel>
+                        <NativeSelect
+                          id={field.name}
+                          value={field.value ?? ""}
+                          onChange={field.onChange}
+                          onBlur={field.onBlur}
+                          aria-invalid={fieldState.invalid}>
+                          {staffOptions.map((option) => (
+                            <NativeSelectOption
+                              key={option.id}
+                              value={option.id}>
+                              {option.label}
+                            </NativeSelectOption>
+                          ))}
+                        </NativeSelect>
+                        <FieldError errors={[fieldState.error]} />
+                      </Field>
+                    )}
+                  />
+                }
+                <Controller
+                  name="startDate"
                   control={control}
                   render={({ field, fieldState }) => (
                     <Field data-invalid={fieldState.invalid}>
-                      <FieldLabel htmlFor={field.name}>Staff</FieldLabel>
-                      <NativeSelect
+                      <FieldLabel htmlFor={field.name}>Start</FieldLabel>
+                      <DatePickerField
+                        ariaInvalid={fieldState.invalid}
                         id={field.name}
-                        value={field.value ?? ""}
-                        onChange={field.onChange}
                         onBlur={field.onBlur}
-                        aria-invalid={fieldState.invalid}>
-                        {staffOptions.map((option) => (
-                          <NativeSelectOption
-                            key={option.id}
-                            value={option.id}>
-                            {option.label}
-                          </NativeSelectOption>
-                        ))}
-                      </NativeSelect>
+                        onChange={field.onChange}
+                        value={field.value ?? ""}
+                      />
                       <FieldError errors={[fieldState.error]} />
                     </Field>
                   )}
                 />
-              }
+                <Controller
+                  name="endDate"
+                  control={control}
+                  render={({ field, fieldState }) => (
+                    <Field data-invalid={fieldState.invalid}>
+                      <FieldLabel htmlFor={field.name}>End</FieldLabel>
+                      <DatePickerField
+                        ariaInvalid={fieldState.invalid}
+                        id={field.name}
+                        onBlur={field.onBlur}
+                        onChange={field.onChange}
+                        value={field.value ?? ""}
+                      />
+                      <FieldError errors={[fieldState.error]} />
+                    </Field>
+                  )}
+                />
+              </div>
               <Controller
-                name="startDate"
+                name="reason"
                 control={control}
                 render={({ field, fieldState }) => (
                   <Field data-invalid={fieldState.invalid}>
-                    <FieldLabel htmlFor={field.name}>Start</FieldLabel>
-                    <DatePickerField
-                      ariaInvalid={fieldState.invalid}
+                    <FieldLabel htmlFor={field.name}>Reason</FieldLabel>
+                    <Input
+                      {...field}
                       id={field.name}
-                      onBlur={field.onBlur}
-                      onChange={field.onChange}
-                      value={field.value ?? ""}
+                      autoComplete="off"
+                      placeholder="Illness or family cause"
+                      aria-invalid={fieldState.invalid}
                     />
                     <FieldError errors={[fieldState.error]} />
                   </Field>
                 )}
               />
-              <Controller
-                name="endDate"
-                control={control}
-                render={({ field, fieldState }) => (
-                  <Field data-invalid={fieldState.invalid}>
-                    <FieldLabel htmlFor={field.name}>End</FieldLabel>
-                    <DatePickerField
-                      ariaInvalid={fieldState.invalid}
-                      id={field.name}
-                      onBlur={field.onBlur}
-                      onChange={field.onChange}
-                      value={field.value ?? ""}
+              {errors.root ?
+                <p
+                  role="alert"
+                  className="bg-destructive/10 text-destructive rounded-lg px-3.5 py-2.5 text-[13.5px] leading-relaxed">
+                  {errors.root.message}
+                </p>
+              : null}
+              <Button
+                type="submit"
+                disabled={!isDirty || isSubmitting}
+                className="w-fit">
+                {isSubmitting ?
+                  <>
+                    <Loader2Icon
+                      aria-hidden="true"
+                      className="animate-spin"
                     />
-                    <FieldError errors={[fieldState.error]} />
-                  </Field>
-                )}
-              />
-            </div>
-            <Controller
-              name="reason"
-              control={control}
-              render={({ field, fieldState }) => (
-                <Field data-invalid={fieldState.invalid}>
-                  <FieldLabel htmlFor={field.name}>Reason</FieldLabel>
-                  <Input
-                    {...field}
-                    id={field.name}
-                    autoComplete="off"
-                    placeholder="Illness or family cause"
-                    aria-invalid={fieldState.invalid}
-                  />
-                  <FieldError errors={[fieldState.error]} />
-                </Field>
-              )}
-            />
-            {errors.root ?
-              <p
-                role="alert"
-                className="bg-destructive/10 text-destructive rounded-lg px-3.5 py-2.5 text-[13.5px] leading-relaxed">
-                {errors.root.message}
-              </p>
-            : null}
-            <Button
-              type="submit"
-              disabled={!isDirty || isSubmitting}
-              className="w-fit">
-              {isSubmitting ?
-                <>
-                  <Loader2Icon
-                    aria-hidden="true"
-                    className="animate-spin"
-                  />
-                  Sending
-                </>
-              : "Send leave request"}
-            </Button>
-          </form>
-        </CardContent>
-      </Card>
+                    Sending
+                  </>
+                : "Send leave request"}
+              </Button>
+            </form>
+          </CardContent>
+        </Card>
+      : null}
       <Card>
         <CardContent className="flex-col gap-3">
           <p className="text-sm font-medium">Leave queue</p>

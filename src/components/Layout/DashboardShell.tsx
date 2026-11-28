@@ -37,6 +37,8 @@ type DashboardShellProps = {
   userName: string;
   sidebarLogoSrc: string;
   sidebarSchoolName: string;
+  pendingApprovals?: number;
+  pendingLeave?: number;
   initialImpersonatedBy?: string | null | undefined;
   initialImpersonatedName?: string | null | undefined;
 };
@@ -125,6 +127,8 @@ const DashboardShell = ({
   userName,
   sidebarLogoSrc,
   sidebarSchoolName,
+  pendingApprovals = 0,
+  pendingLeave = 0,
   initialImpersonatedBy,
   initialImpersonatedName,
 }: DashboardShellProps) => {
@@ -177,6 +181,8 @@ const DashboardShell = ({
           mobileOpen={drawerOpen}
           sidebarLogoSrc={sidebarLogoSrc}
           sidebarSchoolName={sidebarSchoolName}
+          pendingApprovals={pendingApprovals}
+          pendingLeave={pendingLeave}
           onCloseMobile={onCloseMobile}
         />
         <div className="flex min-w-0 flex-1 flex-col">

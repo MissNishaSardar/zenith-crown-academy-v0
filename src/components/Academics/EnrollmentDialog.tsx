@@ -200,7 +200,7 @@ const EnrollmentDialog = ({
 
   const handleSuggest = async () => {
     if (!sectionId) {
-      setError("sectionId", { message: "Pick a section first." });
+      setError("sectionId", { message: "Select a section first." });
       return;
     }
     setSuggesting(true);
@@ -399,7 +399,7 @@ const EnrollmentDialog = ({
                         onBlur={field.onBlur}
                         aria-invalid={fieldState.invalid}>
                         <NativeSelectOption value="">
-                          Pick a section
+                          Select section
                         </NativeSelectOption>
                         {visibleSections.map((section) => (
                           <NativeSelectOption

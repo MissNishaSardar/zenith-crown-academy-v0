@@ -8,6 +8,7 @@ import CurriculumList, {
   type CurriculumStats,
 } from "@/components/Academics/CurriculumList";
 import { getAcademicsTrail } from "@/lib/dashboard-nav";
+import { resolveCurrentYear } from "@/lib/academicYear";
 import { can } from "@/lib/auth/permissions";
 import prisma from "@/lib/dbClient/prisma";
 import { parseRoleNames } from "@/lib/auth/permissions";
@@ -48,7 +49,7 @@ const CurriculumPage = async ({ searchParams }: PageProps) => {
 
   const raw = await searchParams;
   const search = firstParam(raw.search).trim().slice(0, 100);
-  const yearParam = firstParam(raw.yearId);
+  const yearParamRaw = firstParam(raw.yearId);
   const classParam = firstParam(raw.classId);
   const subjectParam = firstParam(raw.subjectId);
   const streamParam = firstParam(raw.streamId);
@@ -60,8 +61,20 @@ const CurriculumPage = async ({ searchParams }: PageProps) => {
 
   const years = await prisma.academicYear.findMany({
     orderBy: [{ name: "asc" }],
-    select: { id: true, name: true, status: true },
+    select: {
+      endDate: true,
+      id: true,
+      name: true,
+      startDate: true,
+      status: true,
+    },
   });
+  const currentYear = resolveCurrentYear(years) ?? years[0] ?? null;
+  const yearIds = new Set(years.map((row) => row.id));
+  const yearParam =
+    yearParamRaw === "all" ? "all"
+    : yearParamRaw && yearIds.has(yearParamRaw) ? yearParamRaw
+    : (currentYear?.id ?? "all");
   const classes = await prisma.schoolClass.findMany({
     orderBy: [{ order: "asc" }],
     select: { id: true, name: true, order: true },

@@ -227,13 +227,27 @@ const SubjectDialog = ({
 
   return (
     <>
-      <Button
-        disabled={!canWrite}
-        onClick={openDialog}
-        type="button"
-        title={canWrite ? undefined : "Principal only"}>
-        New subject
-      </Button>
+      <span className="flex flex-col gap-1">
+        <Button
+          disabled={!canWrite}
+          onClick={openDialog}
+          type="button"
+          title={
+            canWrite ? undefined : (
+              "You need manage curriculum access to do this. Ask an administrator for access."
+            )
+          }
+          aria-describedby={canWrite ? undefined : "subjects-new-note"}>
+          New subject
+        </Button>
+        {!canWrite ?
+          <span
+            id="subjects-new-note"
+            className="text-muted-foreground text-xs">
+            Ask an administrator for access.
+          </span>
+        : null}
+      </span>
       <Dialog
         open={open}
         onOpenChange={setOpen}>
@@ -250,23 +264,6 @@ const SubjectDialog = ({
             noValidate
             className="flex flex-col gap-4">
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              <Controller
-                name="code"
-                control={control}
-                render={({ field, fieldState }) => (
-                  <Field data-invalid={fieldState.invalid}>
-                    <FieldLabel htmlFor={field.name}>Code</FieldLabel>
-                    <Input
-                      {...field}
-                      id={field.name}
-                      autoComplete="off"
-                      placeholder="ART"
-                      aria-invalid={fieldState.invalid}
-                    />
-                    <FieldError errors={[fieldState.error]} />
-                  </Field>
-                )}
-              />
               <Controller
                 name="name"
                 control={control}
@@ -295,6 +292,23 @@ const SubjectDialog = ({
                           }
                         }
                       }}
+                      aria-invalid={fieldState.invalid}
+                    />
+                    <FieldError errors={[fieldState.error]} />
+                  </Field>
+                )}
+              />
+              <Controller
+                name="code"
+                control={control}
+                render={({ field, fieldState }) => (
+                  <Field data-invalid={fieldState.invalid}>
+                    <FieldLabel htmlFor={field.name}>Code</FieldLabel>
+                    <Input
+                      {...field}
+                      id={field.name}
+                      autoComplete="off"
+                      placeholder="ART"
                       aria-invalid={fieldState.invalid}
                     />
                     <FieldError errors={[fieldState.error]} />

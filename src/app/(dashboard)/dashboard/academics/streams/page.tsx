@@ -37,7 +37,7 @@ const isSortKey = (value: string): value is SortKey =>
   (sortKeys as readonly string[]).includes(value);
 
 const StreamsPage = async ({ searchParams }: PageProps) => {
-  const session = await requirePermission("academic:view");
+  const session = await requirePermission("academic:manage-curriculum");
   const { active } = await getFreshRoleContext(session.user.id);
   const canWrite = active !== null && can(active, "academic:manage-curriculum");
   const raw = await searchParams;

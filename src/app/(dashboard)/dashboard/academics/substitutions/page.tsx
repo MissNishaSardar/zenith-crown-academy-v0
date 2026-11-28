@@ -10,8 +10,9 @@ import {
 } from "@/components/shadcnui/native-select";
 import SubstitutionsDataTable from "@/components/Academics/SubstitutionsDataTable";
 import { getAcademicsTrail } from "@/lib/dashboard-nav";
+import { can } from "@/lib/auth/permissions";
 import prisma from "@/lib/dbClient/prisma";
-import { requirePermission } from "@/server/guards";
+import { getFreshRoleContext, requirePermission } from "@/server/guards";
 
 export const metadata: Metadata = {
   title: "Substitutions",
@@ -36,7 +37,12 @@ const firstParam = (value: string | string[] | undefined): string =>
 const statusOptions = ["PENDING", "APPROVED", "REJECTED", "APPLIED"] as const;
 
 const SubstitutionsPage = async ({ searchParams }: PageProps) => {
-  await requirePermission("academic:view");
+  const session = await requirePermission("academic:manage-timetable");
+  const { active } = await getFreshRoleContext(session.user.id);
+  const canDecide =
+    active !== null &&
+    (can(active, "academic:manage-timetable") ||
+      can(active, "academic:manage-curriculum"));
   const raw = await searchParams;
   const statusParam = firstParam(raw.status);
   const status =
@@ -115,6 +121,7 @@ const SubstitutionsPage = async ({ searchParams }: PageProps) => {
         <Button type="submit">Apply filters</Button>
       </form>
       <SubstitutionsDataTable
+        canDecide={canDecide}
         dir={dir}
         page={page}
         rows={rows}

@@ -185,20 +185,36 @@ const AdmissionReviewDialog = ({ approval }: AdmissionReviewDialogProps) => {
     <Dialog
       open={open}
       onOpenChange={close}>
-      <Button
-        disabled={!approval.canReview || approval.status !== "PENDING"}
-        onClick={openReview}
-        size="sm"
-        type="button"
-        variant="outline"
-        title={
-          !approval.canReview ? "Principal approval only"
-          : approval.status !== "PENDING" ?
-            "This request is no longer pending"
-          : "Review this admission"
-        }>
-        Review
-      </Button>
+      <span className="flex flex-col gap-1">
+        <Button
+          disabled={!approval.canReview || approval.status !== "PENDING"}
+          onClick={openReview}
+          size="sm"
+          type="button"
+          variant="outline"
+          title={
+            !approval.canReview ? "Ask an administrator for access."
+            : approval.status !== "PENDING" ?
+              "Already decided. Only pending requests can be reviewed."
+            : "Review this admission"
+          }
+          aria-describedby={
+            !approval.canReview || approval.status !== "PENDING" ?
+              `admission-review-note-${approval.id}`
+            : undefined
+          }>
+          Review
+        </Button>
+        {!approval.canReview || approval.status !== "PENDING" ?
+          <span
+            id={`admission-review-note-${approval.id}`}
+            className="text-muted-foreground text-xs">
+            {!approval.canReview ?
+              "Ask an administrator for access."
+            : "Already decided. Only pending requests can be reviewed."}
+          </span>
+        : null}
+      </span>
       <DialogContent className="max-h-[calc(100%-2rem)] overflow-y-auto">
         {invite === null ?
           <>

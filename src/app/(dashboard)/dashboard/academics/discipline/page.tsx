@@ -48,7 +48,7 @@ const categoryOptions = [
 ] as const;
 
 const DisciplinePage = async ({ searchParams }: PageProps) => {
-  const session = await requirePermission("academic:view");
+  const session = await requirePermission("academic:manage-discipline");
   const { active } = await getFreshRoleContext(session.user.id);
   const raw = await searchParams;
   const years = await prisma.academicYear.findMany({

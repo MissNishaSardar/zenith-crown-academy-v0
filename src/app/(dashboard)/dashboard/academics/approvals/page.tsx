@@ -47,7 +47,7 @@ const toFlag = (payload: unknown, key: string): boolean => {
 };
 
 const ApprovalsPage = async ({ searchParams }: PageProps) => {
-  const session = await requirePermission("academic:view");
+  const session = await requirePermission("academic:manage-curriculum");
   const { active } = await getFreshRoleContext(session.user.id);
   const raw = await searchParams;
   const entityParam = firstParam(raw.entity) || "admission";

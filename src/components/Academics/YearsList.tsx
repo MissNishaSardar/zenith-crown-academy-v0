@@ -33,6 +33,7 @@ export type YearRow = {
 };
 
 type YearsListProps = {
+  canRollover: boolean;
   dir: string;
   page: number;
   pageSize: number;
@@ -96,6 +97,7 @@ const yearsColumns = columnHelper.columns([
 ]);
 
 const YearsList = ({
+  canRollover,
   dir,
   page,
   pageSize,
@@ -236,23 +238,46 @@ const YearsList = ({
                 ))}
               </NativeSelect>
             </Field>
-            <Button
-              disabled={!targetId || rolloverBusy}
-              onClick={runRollover}
-              type="button"
-              title="Principal only">
-              {rolloverBusy ?
-                <>
-                  <Loader2Icon
-                    aria-hidden="true"
-                    className="animate-spin"
-                  />
-                  Rolling over
-                </>
-              : "Roll over"}
-            </Button>
+            <span className="flex flex-col gap-1">
+              <Button
+                disabled={!canRollover || !targetId || rolloverBusy}
+                onClick={runRollover}
+                type="button"
+                title={
+                  !canRollover ? "Ask an administrator for access."
+                  : !targetId ?
+                    "Pick a target year to roll over"
+                  : undefined
+                }
+                aria-describedby={
+                  !canRollover ?
+                    "years-rollover-access-note years-rollover-note"
+                  : !targetId ?
+                    "years-rollover-note"
+                  : undefined
+                }>
+                {rolloverBusy ?
+                  <>
+                    <Loader2Icon
+                      aria-hidden="true"
+                      className="animate-spin"
+                    />
+                    Rolling over
+                  </>
+                : "Roll over"}
+              </Button>
+              {!canRollover ?
+                <span
+                  id="years-rollover-access-note"
+                  className="text-muted-foreground text-xs">
+                  Ask an administrator for access.
+                </span>
+              : null}
+            </span>
           </CardContent>
-          <p className="text-muted-foreground px-4 pb-4 text-xs">
+          <p
+            id="years-rollover-note"
+            className="text-muted-foreground px-4 pb-4 text-xs">
             Principal only. Closes {currentYear.name} to CLOSED and sets target
             to CURRENT.
           </p>

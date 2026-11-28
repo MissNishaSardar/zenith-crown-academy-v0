@@ -240,7 +240,7 @@ const SystemHealthView = ({ snapshot }: SystemHealthViewProps) => {
               <p
                 className="text-muted-foreground text-[13px] leading-relaxed"
                 suppressHydrationWarning>
-                Checked {checkedDisplay}. Times use your device clock.
+                Checked {checkedDisplay} (shown in your device time zone).
               </p>
             </div>
           </div>

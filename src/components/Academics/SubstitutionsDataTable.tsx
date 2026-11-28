@@ -30,6 +30,7 @@ export type SubstitutionRow = {
 };
 
 type SubstitutionsDataTableProps = {
+  canDecide: boolean;
   dir: string;
   page: number;
   rows: SubstitutionRow[];
@@ -76,6 +77,7 @@ const substitutionColumns = substitutionHelper.columns([
 ]);
 
 const SubstitutionsDataTable = ({
+  canDecide,
   dir,
   page,
   rows,
@@ -165,41 +167,60 @@ const SubstitutionsDataTable = ({
           }
           renderExpandedRow={(row) => {
             const original = row.original as SubstitutionRow;
+            const isPending = original.status === "PENDING";
+            const busy = actingId === original.id;
+            const disabled = !canDecide || !isPending || busy;
+            const noteId = `sub-decide-note-${original.id}`;
+            const disabledReason =
+              !canDecide ? "Ask an administrator for access."
+              : busy ? "Working on this cover"
+              : "Already decided. Only pending covers can be decided.";
+            const approveTitle = disabled ? disabledReason : undefined;
+            const rejectTitle = disabled ? disabledReason : undefined;
             return (
               <div className="flex flex-wrap items-center gap-2 text-sm">
                 <span className="font-medium">{original.slotLabel}</span>
                 <span className="text-muted-foreground">
                   {`${original.date} cover ${original.coverName} ${original.reason}`}
                 </span>
-                <span className="ml-auto flex gap-2">
-                  <Button
-                    disabled={
-                      original.status !== "PENDING" || actingId === original.id
-                    }
-                    onClick={() => onDecide(original.id, "APPROVE")}
-                    size="sm"
-                    type="button"
-                    variant="outline">
-                    {actingId === original.id ?
-                      <>
-                        <Loader2Icon
-                          aria-hidden="true"
-                          className="animate-spin"
-                        />
-                        Working
-                      </>
-                    : "Approve and apply"}
-                  </Button>
-                  <Button
-                    disabled={
-                      original.status !== "PENDING" || actingId === original.id
-                    }
-                    onClick={() => onDecide(original.id, "REJECT")}
-                    size="sm"
-                    type="button"
-                    variant="ghost">
-                    Reject
-                  </Button>
+                <span className="ml-auto flex flex-col gap-1">
+                  <span className="flex gap-2">
+                    <Button
+                      disabled={disabled}
+                      onClick={() => onDecide(original.id, "APPROVE")}
+                      size="sm"
+                      type="button"
+                      variant="outline"
+                      title={approveTitle}
+                      aria-describedby={disabled && !busy ? noteId : undefined}>
+                      {busy ?
+                        <>
+                          <Loader2Icon
+                            aria-hidden="true"
+                            className="animate-spin"
+                          />
+                          Working
+                        </>
+                      : "Approve and apply"}
+                    </Button>
+                    <Button
+                      disabled={disabled}
+                      onClick={() => onDecide(original.id, "REJECT")}
+                      size="sm"
+                      type="button"
+                      variant="ghost"
+                      title={rejectTitle}
+                      aria-describedby={disabled && !busy ? noteId : undefined}>
+                      Reject
+                    </Button>
+                  </span>
+                  {disabled && !busy ?
+                    <span
+                      id={noteId}
+                      className="text-muted-foreground text-xs">
+                      {disabledReason}
+                    </span>
+                  : null}
                 </span>
               </div>
             );

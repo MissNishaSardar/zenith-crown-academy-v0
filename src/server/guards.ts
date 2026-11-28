@@ -7,6 +7,7 @@ import { auth, type Session } from "@/lib/auth";
 import {
   can,
   parseRoleNames,
+  permissionHelp,
   resolveRolePath,
   type Permission,
   type RoleName,
@@ -61,7 +62,7 @@ export class ForbiddenError extends Error {
   permission: string;
 
   constructor(permission: string) {
-    super(`FORBIDDEN: missing permission ${permission}`);
+    super(permissionHelp(permission));
     this.name = "ForbiddenError";
     this.permission = permission;
   }

@@ -128,7 +128,6 @@ const ExamDialog = ({
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const isEdit = Boolean(exam);
-  const todayKey = useMemo(() => new Date().toISOString().slice(0, 10), []);
 
   const {
     control,
@@ -192,20 +191,36 @@ const ExamDialog = ({
 
   return (
     <>
-      <Button
-        disabled={!canWrite || (isEdit && exam?.isLocked === true)}
-        onClick={openDialog}
-        size={isEdit ? "sm" : "default"}
-        type="button"
-        variant={isEdit ? "outline" : "default"}
-        title={
-          isEdit && exam?.isLocked === true ? "Locked exam"
-          : canWrite ?
-            undefined
-          : "Principal only"
-        }>
-        {isEdit ? "Edit" : "New exam"}
-      </Button>
+      <span className="flex flex-col gap-1">
+        <Button
+          disabled={!canWrite || (isEdit && exam?.isLocked === true)}
+          onClick={openDialog}
+          size={isEdit ? "sm" : "default"}
+          type="button"
+          variant={isEdit ? "outline" : "default"}
+          title={
+            !canWrite ? "Ask an administrator for access."
+            : isEdit && exam?.isLocked === true ?
+              "Locked exam. Ask an admin to unlock to edit."
+            : undefined
+          }
+          aria-describedby={
+            !canWrite || (isEdit && exam?.isLocked === true) ?
+              `exam-edit-note-${exam?.id ?? "new"}`
+            : undefined
+          }>
+          {isEdit ? "Edit" : "New exam"}
+        </Button>
+        {!canWrite || (isEdit && exam?.isLocked === true) ?
+          <span
+            id={`exam-edit-note-${exam?.id ?? "new"}`}
+            className="text-muted-foreground text-xs">
+            {!canWrite ?
+              "Ask an administrator for access."
+            : "Locked. Ask an admin to unlock to edit."}
+          </span>
+        : null}
+      </span>
       <Dialog
         open={open}
         onOpenChange={setOpen}>
@@ -241,7 +256,9 @@ const ExamDialog = ({
                         <NativeSelectOption
                           key={year.id}
                           value={year.id}>
-                          {year.name}
+                          {year.status === "CLOSED" ?
+                            `${year.name} (closed)`
+                          : year.name}
                         </NativeSelectOption>
                       ))}
                     </NativeSelect>
@@ -357,7 +374,6 @@ const ExamDialog = ({
                     <DatePickerField
                       id={field.name}
                       value={field.value}
-                      minDate={isEdit ? undefined : todayKey}
                       onChange={field.onChange}
                       onBlur={field.onBlur}
                       ariaInvalid={fieldState.invalid}
@@ -375,7 +391,6 @@ const ExamDialog = ({
                     <DatePickerField
                       id={field.name}
                       value={field.value}
-                      minDate={isEdit ? undefined : todayKey}
                       onChange={field.onChange}
                       onBlur={field.onBlur}
                       ariaInvalid={fieldState.invalid}
@@ -512,7 +527,6 @@ const PaperDialog = ({
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const isEdit = Boolean(paper);
-  const todayKey = useMemo(() => new Date().toISOString().slice(0, 10), []);
   const lockedClass = examClassId ?? paper?.classId ?? "";
 
   const {
@@ -765,7 +779,6 @@ const PaperDialog = ({
                   <DatePickerField
                     id={field.name}
                     value={field.value}
-                    minDate={isEdit ? undefined : todayKey}
                     onChange={field.onChange}
                     onBlur={field.onBlur}
                     ariaInvalid={fieldState.invalid}

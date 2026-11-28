@@ -58,7 +58,6 @@ import {
   applyCurriculumLockedEdit,
   createCurriculumUnit,
   decideCurriculumLockedEdit,
-  moveCurriculumUnit,
   reorderCurriculumUnits,
   requestCurriculumLockedEdit,
   setCurriculumMinimum,
@@ -181,12 +180,14 @@ const buildQuery = (values: CurriculumFilters): string => {
 const CurriculumUnitDialog = ({
   buttonLabel,
   canWrite,
+  noteIdSuffix,
   preset,
   unit,
   dialogData,
 }: {
   buttonLabel?: string;
   canWrite: boolean;
+  noteIdSuffix?: string;
   preset?: Preset | null;
   unit?: CurriculumRow | null;
   dialogData: DialogData;
@@ -303,15 +304,33 @@ const CurriculumUnitDialog = ({
 
   return (
     <>
-      <Button
-        disabled={!canWrite}
-        onClick={openDialog}
-        size={isEdit || buttonLabel ? "sm" : "default"}
-        type="button"
-        variant={isEdit || buttonLabel ? "outline" : "default"}
-        title={canWrite ? undefined : "Principal only"}>
-        {isEdit ? "Edit" : (buttonLabel ?? "New unit")}
-      </Button>
+      <span className="flex flex-col gap-1">
+        <Button
+          disabled={!canWrite}
+          onClick={openDialog}
+          size={isEdit || buttonLabel ? "sm" : "default"}
+          type="button"
+          variant={isEdit || buttonLabel ? "outline" : "default"}
+          title={
+            canWrite ? undefined : (
+              "You need manage curriculum access to do this. Ask an administrator for access."
+            )
+          }
+          aria-describedby={
+            canWrite ? undefined : (
+              `curriculum-unit-note-${unit?.id ?? noteIdSuffix ?? (buttonLabel ?? "new").replace(/\s+/g, "-")}`
+            )
+          }>
+          {isEdit ? "Edit" : (buttonLabel ?? "New unit")}
+        </Button>
+        {!canWrite ?
+          <span
+            id={`curriculum-unit-note-${unit?.id ?? noteIdSuffix ?? (buttonLabel ?? "new").replace(/\s+/g, "-")}`}
+            className="text-muted-foreground text-xs">
+            Ask an administrator for access.
+          </span>
+        : null}
+      </span>
       <Dialog
         open={open}
         onOpenChange={setOpen}>
@@ -663,17 +682,31 @@ const CurriculumMinimumDialog = ({
 
   return (
     <>
-      <Button
-        disabled={!canWrite}
-        onClick={() => {
-          reset({ classId: "", minUnits: 4, subjectId: "", yearId: "" });
-          setOpen(true);
-        }}
-        type="button"
-        variant="outline"
-        title={canWrite ? undefined : "Principal only"}>
-        Coverage rules
-      </Button>
+      <span className="flex flex-col gap-1">
+        <Button
+          disabled={!canWrite}
+          onClick={() => {
+            reset({ classId: "", minUnits: 4, subjectId: "", yearId: "" });
+            setOpen(true);
+          }}
+          type="button"
+          variant="outline"
+          title={
+            canWrite ? undefined : (
+              "You need manage curriculum access to do this. Ask an administrator for access."
+            )
+          }
+          aria-describedby={canWrite ? undefined : "curriculum-coverage-note"}>
+          Coverage rules
+        </Button>
+        {!canWrite ?
+          <span
+            id="curriculum-coverage-note"
+            className="text-muted-foreground text-xs">
+            Ask an administrator for access.
+          </span>
+        : null}
+      </span>
       <Dialog
         open={open}
         onOpenChange={setOpen}>
@@ -981,64 +1014,101 @@ const LockedEditDialog = ({
             "Approved, apply now"
           : "Pending approval"}
         </Badge>
-      : <Button
-          disabled={!canRequest}
-          onClick={() => {
-            reset({
-              objectives: unit.objectives ?? "",
-              reason: "",
-              title: unit.title,
-              unitId: unit.id,
-            });
-            setOpen(true);
-          }}
-          size="sm"
-          type="button"
-          variant="outline"
-          title={
-            canRequest ? undefined : "Assigned teachers or principal only"
-          }>
-          Request edit
-        </Button>
+      : <span className="flex flex-col gap-1">
+          <Button
+            disabled={!canRequest}
+            onClick={() => {
+              reset({
+                objectives: unit.objectives ?? "",
+                reason: "",
+                title: unit.title,
+                unitId: unit.id,
+              });
+              setOpen(true);
+            }}
+            size="sm"
+            type="button"
+            variant="outline"
+            title={
+              canRequest ? undefined : "Assigned teachers or principal only"
+            }
+            aria-describedby={
+              canRequest ? undefined : `curriculum-request-note-${unit.id}`
+            }>
+            Request edit
+          </Button>
+          {!canRequest ?
+            <span
+              id={`curriculum-request-note-${unit.id}`}
+              className="text-muted-foreground text-xs">
+              Assigned teachers or principal only
+            </span>
+          : null}
+        </span>
       }
-      {(
-        unit.pendingApprovalId &&
-        unit.approvalStatus === "PENDING" &&
-        unit.canWrite
-      ) ?
-        <Button
-          size="sm"
-          type="button"
-          variant="outline"
-          onClick={() => {
-            setDecision("APPROVE");
-            setDecideReason("");
-            setFeedback(null);
-            setDecideOpen(true);
-          }}>
-          Review
-        </Button>
+      {unit.pendingApprovalId && unit.approvalStatus === "PENDING" ?
+        <span className="flex flex-col gap-1">
+          <Button
+            disabled={!unit.canWrite}
+            size="sm"
+            type="button"
+            variant="outline"
+            onClick={() => {
+              setDecision("APPROVE");
+              setDecideReason("");
+              setFeedback(null);
+              setDecideOpen(true);
+            }}
+            title={
+              unit.canWrite ? undefined : "Ask an administrator for access."
+            }
+            aria-describedby={
+              unit.canWrite ? undefined : `curriculum-review-note-${unit.id}`
+            }>
+            Review
+          </Button>
+          {!unit.canWrite ?
+            <span
+              id={`curriculum-review-note-${unit.id}`}
+              className="text-muted-foreground text-xs">
+              Ask an administrator for access.
+            </span>
+          : null}
+        </span>
       : null}
-      {(
-        unit.pendingApprovalId &&
-        unit.approvalStatus === "APPROVED" &&
-        unit.canWrite
-      ) ?
-        <Button
-          disabled={busy}
-          size="sm"
-          type="button"
-          onClick={onApply}>
-          {busy ?
-            <>
-              <Loader2Icon
-                aria-hidden="true"
-                className="animate-spin"
-              />
-              Working
-            </>
-          : "Apply"}
-        </Button>
+      {unit.pendingApprovalId && unit.approvalStatus === "APPROVED" ?
+        <span className="flex flex-col gap-1">
+          <Button
+            disabled={!unit.canWrite || busy}
+            size="sm"
+            type="button"
+            onClick={onApply}
+            title={
+              !unit.canWrite ? "Ask an administrator for access." : undefined
+            }
+            aria-describedby={
+              !unit.canWrite && !busy ?
+                `curriculum-apply-note-${unit.id}`
+              : undefined
+            }>
+            {busy ?
+              <>
+                <Loader2Icon
+                  aria-hidden="true"
+                  className="animate-spin"
+                />
+                Working
+              </>
+            : "Apply"}
+          </Button>
+          {!unit.canWrite && !busy ?
+            <span
+              id={`curriculum-apply-note-${unit.id}`}
+              className="text-muted-foreground text-xs">
+              Ask an administrator for access.
+            </span>
+          : null}
+        </span>
       : null}
       <Dialog
         open={open}
@@ -1225,94 +1295,17 @@ const LockedEditDialog = ({
   );
 };
 
-const MoveButtons = ({
-  isFirst,
-  isLast,
-  unit,
-}: {
-  isFirst: boolean;
-  isLast: boolean;
-  unit: CurriculumRow;
-}) => {
-  const router = useRouter();
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-
-  const move = async (direction: "up" | "down") => {
-    setBusy(true);
-    setError(null);
-    try {
-      const result = await withMinimumLoad(
-        moveCurriculumUnit({ direction, id: unit.id }),
-      );
-      if (!result.ok) {
-        setError(result.errors.root ?? "Could not move.");
-        return;
-      }
-      router.refresh();
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  if (unit.isLocked) return null;
-
-  return (
-    <div className="flex items-center gap-1">
-      <Button
-        disabled={!unit.canWrite || busy || isFirst}
-        size="sm"
-        type="button"
-        variant="outline"
-        onClick={() => move("up")}
-        aria-label={`Move ${unit.title} earlier`}
-        title={
-          !unit.canWrite ? "Principal only"
-          : isFirst ?
-            "Already at the top"
-          : "Move earlier in teaching order"
-        }>
-        Up
-      </Button>
-      <Button
-        disabled={!unit.canWrite || busy || isLast}
-        size="sm"
-        type="button"
-        variant="outline"
-        onClick={() => move("down")}
-        aria-label={`Move ${unit.title} later`}
-        title={
-          !unit.canWrite ? "Principal only"
-          : isLast ?
-            "Already at the bottom"
-          : "Move later in teaching order"
-        }>
-        Down
-      </Button>
-      {error ?
-        <span
-          role="alert"
-          className="text-destructive text-xs">
-          {error}
-        </span>
-      : null}
-    </div>
-  );
-};
-
 const SortableUnitRow = ({
   canReorder,
   dialogData,
   index,
   principalCount,
-  total,
   unit,
 }: {
   canReorder: boolean;
   dialogData: DialogData;
   index: number;
   principalCount: number;
-  total: number;
   unit: CurriculumRow;
 }) => {
   const {
@@ -1367,11 +1360,6 @@ const SortableUnitRow = ({
           />
         </div>
       : <div className="flex shrink-0 items-center gap-1">
-          <MoveButtons
-            isFirst={index === 0}
-            isLast={index >= total - 1}
-            unit={unit}
-          />
           <CurriculumUnitDialog
             canWrite={unit.canWrite}
             dialogData={dialogData}
@@ -1483,8 +1471,7 @@ const GroupCard = ({
         </div>
         {canReorder ?
           <p className="text-muted-foreground text-xs">
-            Drag by the grip to reorder teaching sequence. Up and Down remain
-            for keyboard control.
+            Drag by the grip to reorder teaching sequence.
             {saving ? " Saving new order." : ""}
           </p>
         : lockedClass ?
@@ -1514,7 +1501,6 @@ const GroupCard = ({
                   dialogData={dialogData}
                   index={index}
                   principalCount={principalCount}
-                  total={items.length}
                   unit={{
                     ...unit,
                     canRequest,
@@ -1531,6 +1517,7 @@ const GroupCard = ({
               buttonLabel={`Add unit to ${group.className} - ${group.subjectShort}`}
               canWrite={canWrite}
               dialogData={dialogData}
+              noteIdSuffix={group.key.replace(/\s+/g, "-")}
               preset={{
                 classId: group.classId,
                 streamId: group.streamId,

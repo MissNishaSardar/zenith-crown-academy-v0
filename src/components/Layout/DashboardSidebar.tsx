@@ -7,9 +7,12 @@ import { useState } from "react";
 import { BookOpen, ChevronDown } from "lucide-react";
 
 import {
+  ACADEMICS_APPROVALS_HREF,
   ACADEMICS_LABEL,
+  ACADEMICS_LEAVE_HREF,
   ACADEMICS_OVERVIEW_HREF,
   dashboardRoute,
+  groupAcademicsLinks,
   isAcademicsHref,
   isAcademicsPath,
   type DashboardLink,
@@ -22,6 +25,7 @@ import {
   CollapsibleTrigger,
 } from "@/components/shadcnui/collapsible";
 import { Separator } from "@/components/shadcnui/separator";
+import { Badge } from "@/components/shadcnui/badge";
 
 type DashboardSidebarProps = {
   collapsed: boolean;
@@ -29,6 +33,8 @@ type DashboardSidebarProps = {
   mobileOpen: boolean;
   sidebarLogoSrc: string;
   sidebarSchoolName: string;
+  pendingApprovals?: number;
+  pendingLeave?: number;
   onCloseMobile: () => void;
 };
 
@@ -91,18 +97,36 @@ const SidebarBrand = ({
 const SidebarNav = ({
   collapsed,
   links,
+  pendingApprovals = 0,
+  pendingLeave = 0,
   onNavigate,
 }: {
   collapsed: boolean;
   links: DashboardLink[];
+  pendingApprovals?: number;
+  pendingLeave?: number;
   onNavigate?: () => void;
 }) => {
   const pathname = usePathname();
-  const [userExpanded, setUserExpanded] = useState(true);
-  const [expandedForPathname, setExpandedForPathname] = useState(pathname);
+  const [userExpanded, setUserExpanded] = useState(false);
+  const [expandedForPathname, setExpandedForPathname] = useState<string | null>(
+    null,
+  );
+  const [openSubgroups, setOpenSubgroups] = useState<Record<string, boolean>>(
+    {},
+  );
   const pathnameIsAcademics = isAcademicsPath(pathname);
   const standaloneLinks = links.filter((link) => !isAcademicsHref(link.href));
   const academicsLinks = links.filter((link) => isAcademicsHref(link.href));
+  const subgroups = groupAcademicsLinks(academicsLinks);
+  const isActiveHref = (href: string): boolean =>
+    pathname === href ||
+    (href !== "/dashboard" && (pathname?.startsWith(`${href}/`) ?? false));
+  const badgeForHref = (href: string): number | null => {
+    if (href === ACADEMICS_APPROVALS_HREF) return pendingApprovals;
+    if (href === ACADEMICS_LEAVE_HREF) return pendingLeave;
+    return null;
+  };
   // Auto-expand when navigating to an academics page so the active link is
   // visible, but never force it open: the toggle must keep working while
   // staying on the same page. State is adjusted during render on pathname
@@ -112,47 +136,70 @@ const SidebarNav = ({
     if (pathnameIsAcademics) {
       setUserExpanded(true);
     }
+    const containing = subgroups.find((group) =>
+      group.links.some(
+        (link) =>
+          pathname === link.href || pathname.startsWith(`${link.href}/`),
+      ),
+    );
+    if (containing) {
+      setOpenSubgroups((prev) =>
+        prev[containing.label] ? prev : { ...prev, [containing.label]: true },
+      );
+    }
   }
   const groupOpen = userExpanded;
 
   if (collapsed) {
-    const landingActive = pathname === ACADEMICS_OVERVIEW_HREF;
+    const landingActive = isActiveHref(ACADEMICS_OVERVIEW_HREF);
     const renderIconLink = (
       href: string,
       label: string,
       Icon: typeof BookOpen,
       isActive: boolean,
-    ) => (
-      <Link
-        key={href}
-        href={dashboardRoute(href)}
-        aria-current={isActive ? "page" : undefined}
-        aria-label={label}
-        title={label}
-        onClick={onNavigate}
-        className={cn(
-          "flex w-full items-center justify-center rounded-md px-0 py-2 text-sm font-medium transition-colors",
-          isActive ?
-            "bg-secondary text-secondary-foreground"
-          : "text-muted-foreground hover:bg-accent hover:text-accent-foreground",
-        )}>
-        <Icon
-          aria-hidden="true"
-          className="size-5 shrink-0"
-        />
-        <span className="sr-only">{label}</span>
-      </Link>
-    );
+    ) => {
+      const badge = badgeForHref(href);
+      const showBadge = badge !== null && badge > 0;
+      const accessibleLabel = showBadge ? `${label}, ${badge} pending` : label;
+      return (
+        <Link
+          key={href}
+          href={dashboardRoute(href)}
+          aria-current={isActive ? "page" : undefined}
+          aria-label={accessibleLabel}
+          title={accessibleLabel}
+          onClick={onNavigate}
+          className={cn(
+            "relative flex w-full items-center justify-center rounded-md px-0 py-2 text-sm font-medium transition-colors",
+            isActive ?
+              "bg-secondary text-secondary-foreground"
+            : "text-muted-foreground hover:bg-accent hover:text-accent-foreground",
+          )}>
+          <Icon
+            aria-hidden="true"
+            className="size-5 shrink-0"
+          />
+          <span className="sr-only">{accessibleLabel}</span>
+          {showBadge ?
+            <Badge
+              aria-hidden="true"
+              className="absolute top-0.5 right-0.5 h-4 min-w-4 px-1 text-[10px]">
+              {badge}
+            </Badge>
+          : null}
+        </Link>
+      );
+    };
     return (
       <nav
         aria-label="Dashboard sections"
-        className="flex w-full flex-col gap-1 px-2">
+        className="sidebar-scroll flex min-h-0 w-full flex-1 flex-col gap-1 overflow-y-auto px-2 pb-4">
         {standaloneLinks.map((link) =>
           renderIconLink(
             link.href,
             link.label,
             link.icon,
-            pathname === link.href,
+            isActiveHref(link.href),
           ),
         )}
         {academicsLinks.length > 0 ?
@@ -163,14 +210,16 @@ const SidebarNav = ({
             landingActive,
           )
         : null}
-        {academicsLinks.map((link) =>
-          renderIconLink(
-            link.href,
-            link.label,
-            link.icon,
-            pathname === link.href,
-          ),
-        )}
+        {academicsLinks
+          .filter((link) => link.href !== ACADEMICS_OVERVIEW_HREF)
+          .map((link) =>
+            renderIconLink(
+              link.href,
+              link.label,
+              link.icon,
+              isActiveHref(link.href),
+            ),
+          )}
       </nav>
     );
   }
@@ -178,10 +227,10 @@ const SidebarNav = ({
   return (
     <nav
       aria-label="Dashboard sections"
-      className="flex w-full flex-col gap-1 px-2">
+      className="sidebar-scroll flex min-h-0 w-full flex-1 flex-col gap-1 overflow-y-auto px-2 pb-4">
       {standaloneLinks.map((link) => {
         const Icon = link.icon;
-        const isActive = pathname === link.href;
+        const isActive = isActiveHref(link.href);
         return (
           <Link
             key={link.href}
@@ -223,8 +272,9 @@ const SidebarNav = ({
                   pathname === ACADEMICS_OVERVIEW_HREF ? "page" : undefined
                 }
                 aria-label={ACADEMICS_LABEL}
+                title={ACADEMICS_LABEL}
                 onClick={onNavigate}
-                className="flex min-w-0 flex-1 cursor-pointer items-center gap-3 rounded-md px-3 py-2 text-sm font-medium">
+                className="flex min-w-0 flex-1 items-center gap-3 rounded-md px-3 py-2 text-sm font-medium">
                 <BookOpen
                   aria-hidden="true"
                   className="size-5 shrink-0"
@@ -234,8 +284,9 @@ const SidebarNav = ({
                 </span>
               </Link>
               <CollapsibleTrigger
+                aria-expanded={groupOpen}
                 aria-label="Toggle Academics section"
-                className="flex size-9 shrink-0 cursor-pointer items-center justify-center rounded-md transition-colors">
+                className="mr-1 flex shrink-0 cursor-pointer items-center justify-center rounded-md p-1.5">
                 <ChevronDown
                   aria-hidden="true"
                   className={cn(
@@ -245,29 +296,99 @@ const SidebarNav = ({
                 />
               </CollapsibleTrigger>
             </div>
-            <CollapsibleContent className="flex w-full flex-col gap-1 pl-4">
-              {academicsLinks.map((link) => {
-                const Icon = link.icon;
-                const isActive = pathname === link.href;
+            <CollapsibleContent className="flex w-full flex-col gap-1 pl-2">
+              {subgroups.map((group) => {
+                const isOpen = openSubgroups[group.label] ?? false;
+                const groupActive = group.links.some(
+                  (link) =>
+                    pathname === link.href ||
+                    pathname.startsWith(`${link.href}/`),
+                );
+                const adminTotal =
+                  group.label === "Admin" ? pendingApprovals + pendingLeave : 0;
                 return (
-                  <Link
-                    key={link.href}
-                    href={dashboardRoute(link.href)}
-                    aria-current={isActive ? "page" : undefined}
-                    aria-label={link.label}
-                    onClick={onNavigate}
-                    className={cn(
-                      "flex w-full items-center gap-3 rounded-md px-3 py-2 text-sm font-medium transition-colors",
-                      isActive ?
-                        "bg-secondary text-secondary-foreground"
-                      : "text-muted-foreground hover:bg-accent hover:text-accent-foreground",
-                    )}>
-                    <Icon
-                      aria-hidden="true"
-                      className="size-5 shrink-0"
-                    />
-                    <span className="truncate">{link.label}</span>
-                  </Link>
+                  <Collapsible
+                    key={group.label}
+                    open={isOpen}
+                    onOpenChange={(open) =>
+                      setOpenSubgroups((prev) => ({
+                        ...prev,
+                        [group.label]: open,
+                      }))
+                    }
+                    className="flex w-full flex-col gap-1">
+                    <CollapsibleTrigger
+                      aria-expanded={isOpen}
+                      aria-label={`Toggle ${group.label} section`}
+                      className={cn(
+                        "hover:bg-accent flex w-full cursor-pointer items-center gap-1 rounded-md px-1 py-1 transition-colors",
+                        groupActive ? "text-foreground" : (
+                          "text-muted-foreground"
+                        ),
+                      )}>
+                      <span className="flex-1 truncate px-3 pt-2 pb-1 text-left text-xs font-semibold tracking-wide uppercase">
+                        {group.label}
+                      </span>
+                      {adminTotal > 0 ?
+                        <Badge
+                          variant="secondary"
+                          className="mr-1 shrink-0"
+                          aria-hidden="true">
+                          {adminTotal}
+                        </Badge>
+                      : null}
+                      <ChevronDown
+                        aria-hidden="true"
+                        className={cn(
+                          "mr-1 size-3.5 shrink-0 transition-transform",
+                          isOpen && "rotate-180",
+                        )}
+                      />
+                    </CollapsibleTrigger>
+                    <CollapsibleContent className="flex w-full flex-col gap-1 pl-2">
+                      {group.links.map((link) => {
+                        const Icon = link.icon;
+                        const isActive = isActiveHref(link.href);
+                        const badge = badgeForHref(link.href);
+                        const showBadge = badge !== null && badge > 0;
+                        const accessibleLabel =
+                          showBadge ?
+                            `${link.label}, ${badge} pending`
+                          : link.label;
+                        return (
+                          <Link
+                            key={link.href}
+                            href={dashboardRoute(link.href)}
+                            aria-current={isActive ? "page" : undefined}
+                            aria-label={accessibleLabel}
+                            title={accessibleLabel}
+                            onClick={onNavigate}
+                            className={cn(
+                              "flex w-full items-center gap-3 rounded-md px-3 py-2 text-sm font-medium transition-colors",
+                              isActive ?
+                                "bg-secondary text-secondary-foreground"
+                              : "text-muted-foreground hover:bg-accent hover:text-accent-foreground",
+                            )}>
+                            <Icon
+                              aria-hidden="true"
+                              className="size-5 shrink-0"
+                            />
+                            <span className="min-w-0 flex-1 truncate">
+                              {link.label}
+                            </span>
+                            {showBadge ?
+                              <Badge
+                                variant="secondary"
+                                className="shrink-0"
+                                aria-hidden="true">
+                                {badge}
+                              </Badge>
+                            : null}
+                          </Link>
+                        );
+                      })}
+                    </CollapsibleContent>
+                  </Collapsible>
                 );
               })}
             </CollapsibleContent>
@@ -284,12 +405,14 @@ const DashboardSidebar = ({
   mobileOpen,
   sidebarLogoSrc,
   sidebarSchoolName,
+  pendingApprovals = 0,
+  pendingLeave = 0,
   onCloseMobile,
 }: DashboardSidebarProps) => (
   <>
     <aside
       className={cn(
-        "bg-sidebar border-sidebar-border sticky top-0 hidden h-svh shrink-0 border-r transition-[width] duration-200 md:flex md:flex-col",
+        "bg-sidebar border-sidebar-border sticky top-0 hidden h-svh shrink-0 overflow-hidden border-r transition-[width] duration-200 md:flex md:flex-col",
         collapsed ? "w-16" : "w-60",
       )}>
       <SidebarBrand
@@ -300,6 +423,8 @@ const DashboardSidebar = ({
       <SidebarNav
         collapsed={collapsed}
         links={links}
+        pendingApprovals={pendingApprovals}
+        pendingLeave={pendingLeave}
       />
     </aside>
     {mobileOpen ?
@@ -310,7 +435,7 @@ const DashboardSidebar = ({
           onClick={onCloseMobile}
           className="bg-background/60 absolute inset-0 cursor-pointer backdrop-blur-sm"
         />
-        <aside className="bg-sidebar border-sidebar-border absolute inset-y-0 left-0 flex w-60 flex-col border-r">
+        <aside className="bg-sidebar border-sidebar-border absolute inset-y-0 left-0 flex w-60 flex-col overflow-hidden border-r">
           <SidebarBrand
             collapsed={false}
             logoSrc={sidebarLogoSrc}
@@ -319,6 +444,8 @@ const DashboardSidebar = ({
           <SidebarNav
             collapsed={false}
             links={links}
+            pendingApprovals={pendingApprovals}
+            pendingLeave={pendingLeave}
             onNavigate={onCloseMobile}
           />
         </aside>

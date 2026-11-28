@@ -33,7 +33,7 @@ const firstParam = (value: string | string[] | undefined): string =>
   Array.isArray(value) ? (value[0] ?? "") : (value ?? "");
 
 const TimetablePage = async ({ searchParams }: PageProps) => {
-  await requirePermission("academic:view");
+  await requirePermission("academic:manage-timetable");
   const raw = await searchParams;
   const years = await prisma.academicYear.findMany({
     orderBy: [{ name: "asc" }],
@@ -146,7 +146,9 @@ const TimetablePage = async ({ searchParams }: PageProps) => {
             defaultValue={sectionId}
             id="timetable-section"
             name="sectionId">
-            <NativeSelectOption value="all">Pick a section</NativeSelectOption>
+            <NativeSelectOption value="all">
+              Select a section
+            </NativeSelectOption>
             {sectionOptions.map((section) => (
               <NativeSelectOption
                 key={section.id}

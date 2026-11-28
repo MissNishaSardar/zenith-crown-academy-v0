@@ -5,7 +5,7 @@ import PageHeader from "@/components/Layout/PageHeader";
 import YearsList from "@/components/Academics/YearsList";
 import { getAcademicsTrail } from "@/lib/dashboard-nav";
 import prisma from "@/lib/dbClient/prisma";
-import { requirePermission } from "@/server/guards";
+import { getFreshRoleContext, requirePermission } from "@/server/guards";
 
 export const metadata: Metadata = {
   title: "Academic years",
@@ -44,7 +44,9 @@ const isSortKey = (value: string): value is SortKey =>
 const statusOptions = ["UPCOMING", "CURRENT", "CLOSED"] as const;
 
 const YearsPage = async ({ searchParams }: PageProps) => {
-  await requirePermission("academic:view");
+  const session = await requirePermission("academic:manage-curriculum");
+  const { active } = await getFreshRoleContext(session.user.id);
+  const canRollover = active === "principal";
   const raw = await searchParams;
   const search = firstParam(raw.search).trim().slice(0, 100);
   const statusParam = firstParam(raw.status);
@@ -105,6 +107,7 @@ const YearsPage = async ({ searchParams }: PageProps) => {
         title="Academic years"
       />
       <YearsList
+        canRollover={canRollover}
         dir={dir}
         page={page}
         pageSize={PAGE_SIZE}

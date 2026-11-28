@@ -11,8 +11,9 @@ import {
   NativeSelectOption,
 } from "@/components/shadcnui/native-select";
 import { getAcademicsTrail } from "@/lib/dashboard-nav";
-import prisma from "@/lib/dbClient/prisma";
 import { resolveCurrentYear } from "@/lib/academicYear";
+import { addDaysUTC, todayKeyUTC, weekdayUTC } from "@/lib/workingDay";
+import prisma from "@/lib/dbClient/prisma";
 import { requirePermission } from "@/server/guards";
 
 export const metadata: Metadata = {
@@ -33,23 +34,8 @@ type PageProps = {
 const firstParam = (value: string | string[] | undefined): string =>
   Array.isArray(value) ? (value[0] ?? "") : (value ?? "");
 
-const todayKey = (): string => {
-  return new Date().toISOString().slice(0, 10);
-};
-
-const toISODateUTC = (value: Date): string => value.toISOString().slice(0, 10);
-
-const addDaysUTC = (key: string, days: number): string => {
-  const cursor = new Date(`${key}T00:00:00Z`);
-  cursor.setUTCDate(cursor.getUTCDate() + days);
-  return toISODateUTC(cursor);
-};
-
-const weekdayUTC = (key: string): number =>
-  new Date(`${key}T00:00:00Z`).getUTCDay();
-
 const AttendancePage = async ({ searchParams }: PageProps) => {
-  await requirePermission("academic:view");
+  await requirePermission("academic:manage-attendance");
   const raw = await searchParams;
   const years = await prisma.academicYear.findMany({
     orderBy: [{ name: "asc" }],
@@ -62,7 +48,12 @@ const AttendancePage = async ({ searchParams }: PageProps) => {
     },
   });
   const currentYear = resolveCurrentYear(years) ?? years[0] ?? null;
-  const yearId = firstParam(raw.yearId) || currentYear?.id || "all";
+  const yearParamRaw = firstParam(raw.yearId);
+  const yearIds = new Set(years.map((row) => row.id));
+  const yearId =
+    yearParamRaw === "all" ? "all"
+    : yearParamRaw && yearIds.has(yearParamRaw) ? yearParamRaw
+    : (currentYear?.id ?? "all");
   const classes = await prisma.schoolClass.findMany({
     orderBy: [{ order: "asc" }],
     select: { id: true, name: true },
@@ -83,7 +74,7 @@ const AttendancePage = async ({ searchParams }: PageProps) => {
   let defaultWarning: string | null = null;
   let isWeekendFallback = false;
   if (!dateParam) {
-    const today = todayKey();
+    const today = todayKeyUTC();
     const weekday = weekdayUTC(today);
     if (weekday === 6 && yearId !== "all") {
       const saturday = new Date(`${today}T00:00:00Z`);
@@ -201,16 +192,22 @@ const AttendancePage = async ({ searchParams }: PageProps) => {
           <FieldLabel htmlFor="attendance-year">Year</FieldLabel>
           <NativeSelect
             defaultValue={yearId}
+            disabled={years.length === 0}
             id="attendance-year"
             name="yearId">
-            <NativeSelectOption value="all">Pick a year</NativeSelectOption>
-            {years.map((year) => (
-              <NativeSelectOption
-                key={year.id}
-                value={year.id}>
-                {year.name}
-              </NativeSelectOption>
-            ))}
+            {years.length === 0 ?
+              <NativeSelectOption value="all">No years yet</NativeSelectOption>
+            : <>
+                <NativeSelectOption value="all">Pick a year</NativeSelectOption>
+                {years.map((year) => (
+                  <NativeSelectOption
+                    key={year.id}
+                    value={year.id}>
+                    {year.name}
+                  </NativeSelectOption>
+                ))}
+              </>
+            }
           </NativeSelect>
         </Field>
         <Field className="w-full sm:w-48">
@@ -235,7 +232,9 @@ const AttendancePage = async ({ searchParams }: PageProps) => {
             defaultValue={sectionId}
             id="attendance-section"
             name="sectionId">
-            <NativeSelectOption value="all">Pick a section</NativeSelectOption>
+            <NativeSelectOption value="all">
+              Select a section
+            </NativeSelectOption>
             {sectionOptions.map((section) => (
               <NativeSelectOption
                 key={section.id}

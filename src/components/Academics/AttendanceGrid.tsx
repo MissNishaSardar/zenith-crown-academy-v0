@@ -11,7 +11,12 @@ import { Alert, AlertDescription } from "@/components/shadcnui/alert";
 import { Badge } from "@/components/shadcnui/badge";
 import { Button } from "@/components/shadcnui/button";
 import { Card, CardContent } from "@/components/shadcnui/card";
-import { Field, FieldError, FieldLabel } from "@/components/shadcnui/field";
+import {
+  Field,
+  FieldDescription,
+  FieldError,
+  FieldLabel,
+} from "@/components/shadcnui/field";
 import { Input } from "@/components/shadcnui/input";
 import {
   NativeSelect,
@@ -323,6 +328,8 @@ const AttendanceGrid = ({
     );
   };
 
+  const weekendNoteId = `attendance-weekend-note-${sectionId}-${date}`;
+
   return (
     <div className="flex flex-col gap-4">
       {defaultWarning ?
@@ -332,7 +339,7 @@ const AttendanceGrid = ({
       : null}
       {weekendBlocked ?
         <Alert>
-          <AlertDescription>
+          <AlertDescription id={weekendNoteId}>
             {isWeekendFallback ?
               "Weekend date. Save stays disabled unless a working Saturday is marked for this year."
             : "This date falls on a weekend. Save stays disabled unless a working Saturday is marked for this year."
@@ -536,7 +543,13 @@ const AttendanceGrid = ({
               isSubmitting ||
               initialRows.length === 0 ||
               weekendBlocked
-            }>
+            }
+            title={
+              weekendBlocked ?
+                "Weekend date. Mark a working Saturday for this year to save."
+              : undefined
+            }
+            aria-describedby={weekendBlocked ? weekendNoteId : undefined}>
             {isSubmitting ?
               <>
                 <Loader2Icon
@@ -616,6 +629,9 @@ const AttendanceGrid = ({
                       placeholder="72 for 72 percent"
                       aria-invalid={fieldState.invalid}
                     />
+                    <FieldDescription>
+                      Enter 0 to 100, kept to 2 decimals.
+                    </FieldDescription>
                     <FieldError errors={[fieldState.error]} />
                   </Field>
                 )}

@@ -61,12 +61,11 @@ type RoleKey =
 // access control and the app level permission strings below.
 const ROLE_STATEMENTS: Record<RoleKey, RoleStatement> = {
   // Technical system administrator. Full user and session control plus school
-  // config, integrations, backups, audit logs, sessions, classes, and fee
-  // heads. Academic areas stay view only. No routine academic decisions.
+  // config, integrations, backups, audit logs, sessions, and fee heads.
+  // No Academics access and no routine academic decisions.
   administrator: {
     user: [...statement.user],
     session: [...statement.session],
-    academic: ["view", "view-reports"],
     fees: ["view", "manage"],
     system: ["view", "manage"],
   },
@@ -82,8 +81,8 @@ const ROLE_STATEMENTS: Record<RoleKey, RoleStatement> = {
   },
   // Academic head. Owns curriculum, exams, promotions, teacher assignments,
   // and academic reports. User powers cover staff and student records only.
-  // No role changes, bans, or admin account takeover. Fees and technical
-  // areas stay view only.
+  // No role changes, bans, or admin account takeover. Fees stay view only.
+  // No system health access.
   principal: {
     user: ["create", "list", "get", "update"],
     session: ["list"],
@@ -100,12 +99,11 @@ const ROLE_STATEMENTS: Record<RoleKey, RoleStatement> = {
       "manage-timetable",
     ],
     fees: ["view"],
-    system: ["view"],
   },
   // Deputy academic head. Delegated ops only: attendance oversight,
   // discipline, and timetable, plus viewing academic reports. Explicitly
-  // denied curriculum, exams, assignments, promotions, and board exam
-  // finalization by omission.
+  // denied curriculum, exams, assignments, promotions, board exam
+  // finalization, and system health by omission.
   vice_principal: {
     user: ["list", "get", "update"],
     session: ["list"],
@@ -117,7 +115,6 @@ const ROLE_STATEMENTS: Record<RoleKey, RoleStatement> = {
       "manage-timetable",
     ],
     fees: ["view"],
-    system: ["view"],
   },
   // Member roles browse their own dashboard area only in this pass.
   teacher: {},
@@ -375,6 +372,60 @@ export const can = (
   return parseRoleNames(stored).some((role) =>
     ROLE_PERMISSIONS[role].includes(permission),
   );
+};
+
+export const permissionLabels: Record<Permission, string> = {
+  "academic:finalize-exams": "finalize exams",
+  "academic:manage-assignments": "manage assignments",
+  "academic:manage-attendance": "manage attendance",
+  "academic:manage-curriculum": "manage curriculum",
+  "academic:manage-discipline": "manage discipline",
+  "academic:manage-exams": "manage exams",
+  "academic:manage-promotions": "manage promotions",
+  "academic:manage-timetable": "manage timetables",
+  "academic:view": "view academics",
+  "academic:view-reports": "view reports",
+  "fees:manage": "manage fees",
+  "fees:view": "view fees",
+  "session:delete": "delete sessions",
+  "session:list": "view sessions",
+  "session:revoke": "revoke sessions",
+  "system:manage": "manage system",
+  "system:view": "view system health",
+  "user:ban": "ban users",
+  "user:create": "create users",
+  "user:delete": "delete users",
+  "user:get": "view user details",
+  "user:list": "view users",
+  "user:set-email": "change emails",
+  "user:set-password": "reset passwords",
+  "user:set-role": "change roles",
+  "user:update": "update users",
+};
+
+const PSEUDO_LABELS: Record<string, string> = {
+  "approval-apply": "approval apply",
+  "approval-decide": "approval decision",
+  "approval-request": "approval request",
+  "curriculum-request": "curriculum request",
+  "teacher-scope": "teacher scope",
+};
+
+export const permissionHelp = (permission: string): string => {
+  const fromLabels = (permissionLabels as Record<string, string>)[permission];
+  if (fromLabels) {
+    return `You need ${fromLabels} access to do this. Ask an administrator for access.`;
+  }
+  const pseudo = PSEUDO_LABELS[permission];
+  if (pseudo) {
+    return `You need ${pseudo} access to do this. Ask an administrator for access.`;
+  }
+  if (permission.startsWith("active:")) {
+    const rolePart = permission.slice("active:".length).replace(/[_:]/g, " ");
+    return `You need ${rolePart} role access to do this. Ask an administrator for access.`;
+  }
+  const label = permission.replace(/[_:]/g, " ");
+  return `You need ${label} access to do this. Ask an administrator for access.`;
 };
 
 export const hasPermission = can;

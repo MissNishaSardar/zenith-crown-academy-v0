@@ -7,9 +7,10 @@ import { Button } from "@/components/shadcnui/button";
 import { Field, FieldLabel } from "@/components/shadcnui/field";
 import LeaveWorkspace from "@/components/Academics/LeaveWorkspace";
 import { getAcademicsTrail } from "@/lib/dashboard-nav";
-import { can } from "@/lib/auth/permissions";
+import { resolveCurrentYear } from "@/lib/academicYear";
+import { addDaysUTC, todayKeyUTC, weekdayUTC } from "@/lib/workingDay";
 import prisma from "@/lib/dbClient/prisma";
-import { getFreshRoleContext, requirePermission } from "@/server/guards";
+import { getFreshRoleContext, requireAnyRole } from "@/server/guards";
 
 export const metadata: Metadata = {
   title: "Leave",
@@ -38,42 +39,81 @@ const isSortKey = (value: string): value is SortKey =>
 const firstParam = (value: string | string[] | undefined): string =>
   Array.isArray(value) ? (value[0] ?? "") : (value ?? "");
 
-const todayKey = (): string => {
-  const now = new Date();
-  const year = now.getFullYear();
-  const month = String(now.getMonth() + 1).padStart(2, "0");
-  const day = String(now.getDate()).padStart(2, "0");
-  return `${year}-${month}-${day}`;
+const resolveDefaultStaffDate = async (): Promise<string> => {
+  const years = await prisma.academicYear.findMany({
+    select: {
+      endDate: true,
+      id: true,
+      name: true,
+      startDate: true,
+      status: true,
+    },
+  });
+  const currentYear = resolveCurrentYear(years) ?? years[0] ?? null;
+  let cursor = todayKeyUTC();
+  const weekday = weekdayUTC(cursor);
+  if (weekday === 6) {
+    if (currentYear) {
+      const saturdayWork = await prisma.workingDay.findUnique({
+        where: {
+          yearId_date: {
+            date: new Date(`${cursor}T00:00:00Z`),
+            yearId: currentYear.id,
+          },
+        },
+      });
+      if (saturdayWork?.type !== "WORKING_SATURDAY") {
+        cursor = addDaysUTC(cursor, -1);
+      }
+    } else {
+      cursor = addDaysUTC(cursor, -1);
+    }
+  } else if (weekday === 0) {
+    cursor = addDaysUTC(cursor, -2);
+  }
+  for (let step = 0; step < 14; step += 1) {
+    const candidate = weekdayUTC(cursor);
+    if (candidate === 0 || candidate === 6) {
+      cursor = addDaysUTC(cursor, -1);
+      continue;
+    }
+    if (!currentYear) break;
+    const blocked = await prisma.workingDay.findUnique({
+      where: {
+        yearId_date: {
+          date: new Date(`${cursor}T00:00:00Z`),
+          yearId: currentYear.id,
+        },
+      },
+    });
+    if (
+      blocked &&
+      (blocked.type === "HOLIDAY" || blocked.type === "EXAM_BREAK")
+    ) {
+      cursor = addDaysUTC(cursor, -1);
+      continue;
+    }
+    break;
+  }
+  return cursor;
 };
 
 const LeavePage = async ({ searchParams }: PageProps) => {
-  const session = await requirePermission("academic:view");
+  const session = await requireAnyRole(["office_staff", "principal"]);
   const { active } = await getFreshRoleContext(session.user.id);
+  const canRequest = active === "office_staff";
+  const canDecide = active === "principal";
+  const canMarkStaff = active === "office_staff";
+  const manager = canRequest || canDecide;
   const raw = await searchParams;
-  const staffDate = firstParam(raw.date).trim() || todayKey();
+  const dateParamRaw = firstParam(raw.date).trim();
+  const staffDate = dateParamRaw || (await resolveDefaultStaffDate());
   const sortParam = firstParam(raw.sort).trim();
   const sort: SortKey = isSortKey(sortParam) ? sortParam : "createdAt";
   const dir = firstParam(raw.dir).trim() === "asc" ? "asc" : "desc";
   const parsedPage = Number.parseInt(firstParam(raw.page).trim(), 10);
   const requestedPage =
     Number.isFinite(parsedPage) && parsedPage >= 1 ? parsedPage : 1;
-
-  const canDecide =
-    active !== null &&
-    (can(active, "academic:manage-attendance") ||
-      can(active, "academic:manage-discipline") ||
-      can(active, "academic:manage-curriculum"));
-  const canMarkStaff =
-    active !== null &&
-    (active === "office_staff" ||
-      can(active, "academic:manage-attendance") ||
-      can(active, "academic:manage-discipline") ||
-      can(active, "academic:manage-curriculum"));
-
-  const manager =
-    canDecide ||
-    can(active ?? "", "system:manage") ||
-    active === "office_staff";
 
   const guardian =
     manager ? null : (
@@ -201,6 +241,7 @@ const LeavePage = async ({ searchParams }: PageProps) => {
       <LeaveWorkspace
         canDecide={canDecide}
         canMarkStaff={canMarkStaff}
+        canRequest={canRequest}
         coveringLeaves={coveringLeaves.map((leave) => ({
           endDate: leave.endDate.toISOString().slice(0, 10),
           id: leave.id,

@@ -15,6 +15,7 @@ import {
   NativeSelectOption,
 } from "@/components/shadcnui/native-select";
 import { getAcademicsTrail } from "@/lib/dashboard-nav";
+import { resolveCurrentYear } from "@/lib/academicYear";
 import { can } from "@/lib/auth/permissions";
 import prisma from "@/lib/dbClient/prisma";
 import { assignmentStatusNames } from "@/lib/zodSchema";
@@ -46,7 +47,7 @@ const firstParam = (value: string | string[] | undefined): string =>
   Array.isArray(value) ? (value[0] ?? "") : (value ?? "");
 
 const AssignmentsPage = async ({ searchParams }: PageProps) => {
-  const session = await requirePermission("academic:view");
+  const session = await requirePermission("academic:manage-assignments");
   const { active } = await getFreshRoleContext(session.user.id);
   const isManager =
     active !== null &&
@@ -55,7 +56,7 @@ const AssignmentsPage = async ({ searchParams }: PageProps) => {
 
   const raw = await searchParams;
   const search = firstParam(raw.search).trim().slice(0, 60);
-  const yearParam = firstParam(raw.yearId);
+  const yearParamRaw = firstParam(raw.yearId);
   const classParam = firstParam(raw.classId);
   const sectionParam = firstParam(raw.sectionId);
   const subjectParam = firstParam(raw.subjectId);
@@ -81,6 +82,12 @@ const AssignmentsPage = async ({ searchParams }: PageProps) => {
       status: true,
     },
   });
+  const currentYear = resolveCurrentYear(years) ?? years[0] ?? null;
+  const yearIds = new Set(years.map((row) => row.id));
+  const yearParam =
+    yearParamRaw === "all" ? "all"
+    : yearParamRaw && yearIds.has(yearParamRaw) ? yearParamRaw
+    : (currentYear?.id ?? "all");
   const classes = await prisma.schoolClass.findMany({
     orderBy: [{ order: "asc" }],
     select: { id: true, name: true },
@@ -396,17 +403,23 @@ const AssignmentsPage = async ({ searchParams }: PageProps) => {
         <Field className="w-full sm:w-48">
           <FieldLabel htmlFor="assignments-year">Year</FieldLabel>
           <NativeSelect
-            defaultValue={yearParam || "all"}
+            defaultValue={yearParam}
+            disabled={years.length === 0}
             id="assignments-year"
             name="yearId">
-            <NativeSelectOption value="all">All years</NativeSelectOption>
-            {years.map((year) => (
-              <NativeSelectOption
-                key={year.id}
-                value={year.id}>
-                {year.name}
-              </NativeSelectOption>
-            ))}
+            {years.length === 0 ?
+              <NativeSelectOption value="all">No years yet</NativeSelectOption>
+            : <>
+                <NativeSelectOption value="all">All years</NativeSelectOption>
+                {years.map((year) => (
+                  <NativeSelectOption
+                    key={year.id}
+                    value={year.id}>
+                    {year.name}
+                  </NativeSelectOption>
+                ))}
+              </>
+            }
           </NativeSelect>
         </Field>
         <Field className="w-full sm:w-48">

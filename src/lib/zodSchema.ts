@@ -1043,7 +1043,7 @@ export const enrollmentSchema = z.object({
     .regex(/^[A-Za-z0-9-]+$/, {
       error: "Roll number can use letters, numbers and dashes",
     }),
-  sectionId: z.string().min(1, { error: "Pick a section" }),
+  sectionId: z.string().min(1, { error: "Select a section" }),
   status: z.enum(enrollmentStatusNames, { error: "Pick a valid status" }),
   streamId: z.string().trim().max(100).nullable().optional(),
   studentId: z.string().min(1, { error: "Pick a student" }),
@@ -1129,7 +1129,7 @@ export const attendanceMarkSchema = z.object({
     .array(attendanceRowSchema)
     .min(1, { error: "Add at least one student" })
     .max(300, { error: "Too many rows" }),
-  sectionId: z.string().min(1, { error: "Pick a section" }),
+  sectionId: z.string().min(1, { error: "Select a section" }),
   yearId: z.string().min(1, { error: "Pick an academic year" }),
 });
 
@@ -1180,7 +1180,7 @@ export const timetableSlotSchema = z
       .int({ error: "Period must be a whole number" })
       .min(1, { error: "Period must be at least 1" })
       .max(8, { error: "Period is at most 8" }),
-    sectionId: z.string().min(1, { error: "Pick a section" }),
+    sectionId: z.string().min(1, { error: "Select a section" }),
     startTime: z.string().trim().min(1, { error: "Enter a start time" }),
     subjectId: z.string().min(1, { error: "Pick a subject" }),
     teacherId: z.string().min(1, { error: "Pick a teacher" }),

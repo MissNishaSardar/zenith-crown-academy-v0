@@ -385,31 +385,58 @@ const MarksEntryGrid = ({
             </span>
           </div>
           <div className="flex flex-wrap items-center gap-2">
-            <Button
-              disabled={
-                !editable || busy || isSubmitting || !hasRows || !hasDraft
-              }
-              onClick={runSubmit}
-              size="sm"
-              type="button"
-              title={
-                !hasRows ? "No students in scope"
-                : !hasDraft ?
-                  "No draft marks left to submit"
-                : editable ?
-                  "Submit for principal approval"
-                : "Locked or principal only"
-              }>
-              {busy ?
-                <>
-                  <Loader2Icon
-                    aria-hidden="true"
-                    className="animate-spin"
-                  />
-                  Working
-                </>
-              : "Submit"}
-            </Button>
+            <span className="flex flex-col gap-1">
+              <Button
+                disabled={
+                  !canWrite ||
+                  !editable ||
+                  busy ||
+                  isSubmitting ||
+                  !hasRows ||
+                  !hasDraft
+                }
+                onClick={runSubmit}
+                size="sm"
+                type="button"
+                title={
+                  !canWrite ? "Ask an administrator for access."
+                  : !hasRows ?
+                    "No students in scope"
+                  : !hasDraft ?
+                    "No draft marks left to submit"
+                  : editable ?
+                    "Submit for principal approval"
+                  : "Locked. Ask an admin to unlock to edit."
+                }
+                aria-describedby={
+                  !canWrite || !editable || !hasRows || !hasDraft ?
+                    `marks-submit-note-${paper.id}`
+                  : undefined
+                }>
+                {busy ?
+                  <>
+                    <Loader2Icon
+                      aria-hidden="true"
+                      className="animate-spin"
+                    />
+                    Working
+                  </>
+                : "Submit"}
+              </Button>
+              {!canWrite || !editable || !hasRows || !hasDraft ?
+                <span
+                  id={`marks-submit-note-${paper.id}`}
+                  className="text-muted-foreground text-xs">
+                  {!canWrite ?
+                    "Ask an administrator for access."
+                  : !hasRows ?
+                    "No students in scope."
+                  : !hasDraft ?
+                    "No draft marks left. All rows are locked or approved."
+                  : "Locked. Ask an admin to unlock to edit."}
+                </span>
+              : null}
+            </span>
           </div>
         </CardContent>
       </Card>
@@ -574,19 +601,41 @@ const MarksEntryGrid = ({
           </p>
         : null}
         <div className="flex flex-wrap gap-2">
-          <Button
-            type="submit"
-            disabled={!editable || !isDirty || isSubmitting}>
-            {isSubmitting ?
-              <>
-                <Loader2Icon
-                  aria-hidden="true"
-                  className="animate-spin"
-                />
-                Saving
-              </>
-            : "Save marks"}
-          </Button>
+          <span className="flex flex-col gap-1">
+            <Button
+              type="submit"
+              disabled={!canWrite || !editable || !isDirty || isSubmitting}
+              title={
+                !canWrite ? "Ask an administrator for access."
+                : !editable ?
+                  "Locked. Ask an admin to unlock to edit."
+                : undefined
+              }
+              aria-describedby={
+                !canWrite || !editable ?
+                  `marks-save-note-${paper.id}`
+                : undefined
+              }>
+              {isSubmitting ?
+                <>
+                  <Loader2Icon
+                    aria-hidden="true"
+                    className="animate-spin"
+                  />
+                  Saving
+                </>
+              : "Save marks"}
+            </Button>
+            {!canWrite || !editable ?
+              <span
+                id={`marks-save-note-${paper.id}`}
+                className="text-muted-foreground text-xs">
+                {!canWrite ?
+                  "Ask an administrator for access."
+                : "Locked. Ask an admin to unlock to edit."}
+              </span>
+            : null}
+          </span>
         </div>
       </form>
       <Card>
@@ -605,34 +654,98 @@ const MarksEntryGrid = ({
                 </span>
                 <div className="flex flex-wrap gap-2">
                   {approval.status === "PENDING" ?
-                    <>
-                      <Button
-                        disabled={!canWrite || busy}
-                        onClick={() => runDecide(approval, "APPROVE")}
-                        size="sm"
-                        type="button"
-                        variant="outline">
-                        Approve
-                      </Button>
-                      <Button
-                        disabled={!canWrite || busy}
-                        onClick={() => runDecide(approval, "REJECT")}
-                        size="sm"
-                        type="button"
-                        variant="outline">
-                        Reject
-                      </Button>
-                    </>
+                    <span className="flex flex-col gap-1">
+                      <span className="flex flex-wrap gap-2">
+                        <Button
+                          disabled={!canWrite || busy}
+                          onClick={() => runDecide(approval, "APPROVE")}
+                          size="sm"
+                          type="button"
+                          variant="outline"
+                          title={
+                            !canWrite ?
+                              "Ask an administrator for access."
+                            : "Approve these marks"
+                          }
+                          aria-describedby={
+                            !canWrite && !busy ?
+                              `marks-decide-note-${approval.id}`
+                            : undefined
+                          }>
+                          {busy ?
+                            <>
+                              <Loader2Icon
+                                aria-hidden="true"
+                                className="animate-spin"
+                              />
+                              Working
+                            </>
+                          : "Approve"}
+                        </Button>
+                        <Button
+                          disabled={!canWrite || busy}
+                          onClick={() => runDecide(approval, "REJECT")}
+                          size="sm"
+                          type="button"
+                          variant="outline"
+                          title={
+                            !canWrite ?
+                              "Ask an administrator for access."
+                            : "Reject these marks"
+                          }
+                          aria-describedby={
+                            !canWrite && !busy ?
+                              `marks-decide-note-${approval.id}`
+                            : undefined
+                          }>
+                          Reject
+                        </Button>
+                      </span>
+                      {!canWrite && !busy ?
+                        <span
+                          id={`marks-decide-note-${approval.id}`}
+                          className="text-muted-foreground text-xs">
+                          Ask an administrator for access.
+                        </span>
+                      : null}
+                    </span>
                   : null}
                   {approval.status === "APPROVED" ?
-                    <Button
-                      disabled={!canWrite || busy}
-                      onClick={() => runApply(approval)}
-                      size="sm"
-                      type="button"
-                      variant="outline">
-                      Apply
-                    </Button>
+                    <span className="flex flex-col gap-1">
+                      <Button
+                        disabled={!canWrite || busy}
+                        onClick={() => runApply(approval)}
+                        size="sm"
+                        type="button"
+                        variant="outline"
+                        title={
+                          !canWrite ?
+                            "Ask an administrator for access."
+                          : "Apply this approval"
+                        }
+                        aria-describedby={
+                          !canWrite && !busy ?
+                            `marks-apply-note-${approval.id}`
+                          : undefined
+                        }>
+                        {busy ?
+                          <>
+                            <Loader2Icon
+                              aria-hidden="true"
+                              className="animate-spin"
+                            />
+                            Working
+                          </>
+                        : "Apply"}
+                      </Button>
+                      {!canWrite && !busy ?
+                        <span
+                          id={`marks-apply-note-${approval.id}`}
+                          className="text-muted-foreground text-xs">
+                          Ask an administrator for access.
+                        </span>
+                      : null}
+                    </span>
                   : null}
                 </div>
               </div>
@@ -650,19 +763,39 @@ const MarksEntryGrid = ({
                 placeholder="Why locked marks need edits"
                 autoComplete="off"
                 maxLength={500}
+                disabled={!canWrite}
               />
             </Field>
-            <Button
-              disabled={
-                !canWrite || busy || reopenReason.trim() === "" || !hasLocked
-              }
-              onClick={runReopen}
-              size="sm"
-              type="button"
-              variant="outline"
-              title={!hasLocked ? "No locked marks need reopening" : undefined}>
-              Request reopen
-            </Button>
+            <span className="flex flex-col gap-1">
+              <Button
+                disabled={
+                  !canWrite || busy || reopenReason.trim() === "" || !hasLocked
+                }
+                onClick={runReopen}
+                size="sm"
+                type="button"
+                variant="outline"
+                title={
+                  !canWrite ? "Ask an administrator for access."
+                  : !hasLocked ?
+                    "No locked marks need reopening"
+                  : undefined
+                }
+                aria-describedby={
+                  !canWrite && !busy ?
+                    `marks-reopen-note-${paper.id}`
+                  : undefined
+                }>
+                Request reopen
+              </Button>
+              {!canWrite && !busy ?
+                <span
+                  id={`marks-reopen-note-${paper.id}`}
+                  className="text-muted-foreground text-xs">
+                  Ask an administrator for access.
+                </span>
+              : null}
+            </span>
           </div>
           {!hasLocked ?
             <p className="text-muted-foreground text-xs">
