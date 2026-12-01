@@ -58,6 +58,9 @@ prisma/migrations/*
 public/uploads/*
 !public/uploads/.gitkeep
 
+# private uploads stay outside public and gitignored
+private/uploads/*
+
 # local planning notes (kept out of the repo)
 tech.md
 tech-backup.md

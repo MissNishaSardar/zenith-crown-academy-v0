@@ -4,7 +4,193 @@ import {
   APPROVAL_ACTIONS,
   findIncompatibleRoleCombo,
   roleNames,
+  type RoleName,
 } from "./auth/permissions";
+
+const datePattern = /^\d{4}-\d{2}-\d{2}$/;
+
+const isValidCalendarDate = (value: string): boolean => {
+  const parts = value.split("-");
+  const year = Number(parts[0]);
+  const month = Number(parts[1]);
+  const day = Number(parts[2]);
+  if (
+    !Number.isInteger(year) ||
+    !Number.isInteger(month) ||
+    !Number.isInteger(day)
+  ) {
+    return false;
+  }
+  if (month < 1 || month > 12 || day < 1 || day > 31) {
+    return false;
+  }
+  const date = new Date(year, month - 1, day);
+  return (
+    date.getFullYear() === year &&
+    date.getMonth() === month - 1 &&
+    date.getDate() === day
+  );
+};
+
+const toTodayKeyUTC = (): string => new Date().toISOString().slice(0, 10);
+
+const isTodayOrFutureDate = (value: string): boolean =>
+  datePattern.test(value) && value >= toTodayKeyUTC();
+
+const emailFormatSchema = z.email();
+
+const isEmailFormat = (value: string): boolean =>
+  emailFormatSchema.safeParse(value).success;
+
+const checkOptionalEmail = (
+  data: { email?: string | null | undefined },
+  ctx: z.RefinementCtx,
+): void => {
+  if (
+    data.email !== undefined &&
+    data.email !== null &&
+    data.email.trim() !== "" &&
+    !isEmailFormat(data.email.trim().toLowerCase())
+  ) {
+    ctx.addIssue({
+      code: "custom",
+      message: "Enter a valid email address",
+      path: ["email"],
+    });
+  }
+};
+
+const normalizedEmail = (message: string) =>
+  z
+    .string()
+    .trim()
+    .transform((value) => value.toLowerCase())
+    .pipe(z.email({ error: message }));
+
+const fullNameField = z
+  .string()
+  .trim()
+  .min(1, { error: "Enter a name" })
+  .max(100, { error: "Name is too long" });
+
+const firstNameField = z
+  .string()
+  .trim()
+  .min(1, { error: "Enter a first name" })
+  .max(50, { error: "First name is too long" });
+
+const lastNameField = z
+  .string()
+  .trim()
+  .min(1, { error: "Enter a last name" })
+  .max(50, { error: "Last name is too long" });
+
+const usernameField = z
+  .string()
+  .trim()
+  .min(3, { error: "Username must be at least 3 characters" })
+  .max(30, { error: "Username is too long" })
+  .regex(/^[A-Za-z0-9_.]+$/, {
+    error: "Username can only use letters, numbers, dots and underscores",
+  })
+  .transform((value) => value.toLowerCase());
+
+const addressField = z
+  .string()
+  .trim()
+  .min(1, { error: "Enter an address" })
+  .max(200, { error: "Address is too long" });
+
+const strongPassword = z
+  .string()
+  .min(12, { error: "Password must be at least 12 characters" })
+  .max(128, { error: "Password is too long" })
+  .regex(/[A-Z]/, { error: "Password must include an uppercase letter" })
+  .regex(/[a-z]/, { error: "Password must include a lowercase letter" })
+  .regex(/[0-9]/, { error: "Password must include a number" })
+  .regex(/[^A-Za-z0-9]/, { error: "Password must include a symbol" });
+
+export const assignableRoleNames = [
+  "administrator",
+  "principal",
+  "vice_principal",
+  "teacher",
+  "student",
+  "parent",
+  "accountant",
+  "office_staff",
+  "librarian",
+] as const;
+
+const roleSelection = z.union(
+  [
+    z.enum(assignableRoleNames, { error: "Pick a valid role" }),
+    z
+      .array(z.enum(assignableRoleNames, { error: "Pick valid roles" }))
+      .min(1, { error: "Pick at least one role" })
+      .max(9, { error: "Too many roles" })
+      .refine((roles) => new Set(roles).size === roles.length, {
+        error: "Duplicate roles are not allowed",
+      }),
+  ],
+  { error: "Pick valid roles" },
+);
+
+const checkRoleCombo = (
+  role: RoleName | readonly RoleName[],
+  ctx: z.RefinementCtx,
+): void => {
+  const roles = Array.isArray(role) ? role : [role];
+  const problem = findIncompatibleRoleCombo(roles);
+  if (problem) {
+    ctx.addIssue({ code: "custom", message: problem, path: ["role"] });
+  }
+};
+
+const phoneDigits = (value: string): string => value.replace(/\D/g, "");
+
+const digitsInRange = (value: string, min: number, max: number): boolean => {
+  const count = phoneDigits(value).length;
+  return count >= min && count <= max;
+};
+
+const checkSourceNotTarget = (
+  source: string,
+  target: string,
+  ctx: z.RefinementCtx,
+  path: string,
+): void => {
+  if (source === target) {
+    ctx.addIssue({
+      code: "custom",
+      message: "Source and target years must differ.",
+      path: [path],
+    });
+  }
+};
+
+const hasTwoDecimalPlaces = (value: number): boolean =>
+  Math.round(value * 100) / 100 === value;
+
+const decimalSchema = (field: string, mode: "positive" | "nonNegative") => {
+  const base = z
+    .number({ error: `Enter ${field}` })
+    .finite({ error: `Enter ${field}` });
+  const bounded =
+    mode === "positive" ?
+      base.positive({ error: `${field} must be positive` })
+    : base.min(0, { error: `${field} cannot be negative` });
+  return bounded
+    .max(100000, { error: `${field} is too large` })
+    .refine(hasTwoDecimalPlaces, {
+      error: `${field} allows at most 2 decimals`,
+      path: [],
+    });
+};
+
+const marksDecimal = (field: string) => decimalSchema(field, "positive");
+
+const scoreDecimal = (field: string) => decimalSchema(field, "nonNegative");
 
 export const signinSchema = z.object({
   identifier: z
@@ -43,92 +229,25 @@ export const resetPasswordSchema = z
 
 export type resetPasswordType = z.infer<typeof resetPasswordSchema>;
 
-export const assignableRoleNames = [
-  "administrator",
-  "principal",
-  "vice_principal",
-  "teacher",
-  "student",
-  "parent",
-  "accountant",
-  "office_staff",
-  "librarian",
-] as const;
-
 export const createUserSchema = z
   .object({
-    email: z
-      .string()
-      .trim()
-      .transform((value) => value.toLowerCase())
-      .pipe(z.email({ error: "Enter a valid email address" })),
-    name: z
-      .string()
-      .trim()
-      .min(1, { error: "Enter a name" })
-      .max(100, { error: "Name is too long" }),
-    password: z
-      .string()
-      .min(12, { error: "Password must be at least 12 characters" })
-      .max(128, { error: "Password is too long" })
-      .regex(/[A-Z]/, { error: "Password must include an uppercase letter" })
-      .regex(/[a-z]/, { error: "Password must include a lowercase letter" })
-      .regex(/[0-9]/, { error: "Password must include a number" })
-      .regex(/[^A-Za-z0-9]/, { error: "Password must include a symbol" }),
-    role: z.union(
-      [
-        z.enum(assignableRoleNames, { error: "Pick a valid role" }),
-        z
-          .array(z.enum(assignableRoleNames, { error: "Pick valid roles" }))
-          .min(1, { error: "Pick at least one role" })
-          .max(9, { error: "Too many roles" })
-          .refine((roles) => new Set(roles).size === roles.length, {
-            error: "Duplicate roles are not allowed",
-          }),
-      ],
-      { error: "Pick valid roles" },
-    ),
-    username: z
-      .string()
-      .trim()
-      .min(3, { error: "Username must be at least 3 characters" })
-      .max(30, { error: "Username is too long" })
-      .regex(/^[A-Za-z0-9_.]+$/, {
-        error: "Username can only use letters, numbers, dots and underscores",
-      })
-      .transform((value) => value.toLowerCase()),
+    email: normalizedEmail("Enter a valid email address"),
+    name: fullNameField,
+    password: strongPassword,
+    role: roleSelection,
+    username: usernameField,
   })
   .superRefine((data, ctx) => {
-    const roles = Array.isArray(data.role) ? data.role : [data.role];
-    const problem = findIncompatibleRoleCombo(roles);
-    if (problem) {
-      ctx.addIssue({ code: "custom", message: problem, path: ["role"] });
-    }
+    checkRoleCombo(data.role, ctx);
   });
 
 export type createUserType = z.infer<typeof createUserSchema>;
 
 export const updateUserSchema = z.object({
-  email: z
-    .string()
-    .trim()
-    .transform((value) => value.toLowerCase())
-    .pipe(z.email({ error: "Enter a valid email address" })),
+  email: normalizedEmail("Enter a valid email address"),
   id: z.string().min(1, { error: "Missing user id" }),
-  name: z
-    .string()
-    .trim()
-    .min(1, { error: "Enter a name" })
-    .max(100, { error: "Name is too long" }),
-  username: z
-    .string()
-    .trim()
-    .min(3, { error: "Username must be at least 3 characters" })
-    .max(30, { error: "Username is too long" })
-    .regex(/^[A-Za-z0-9_.]+$/, {
-      error: "Username can only use letters, numbers, dots and underscores",
-    })
-    .transform((value) => value.toLowerCase()),
+  name: fullNameField,
+  username: usernameField,
 });
 
 export type updateUserType = z.infer<typeof updateUserSchema>;
@@ -136,75 +255,20 @@ export type updateUserType = z.infer<typeof updateUserSchema>;
 export const setRoleSchema = z
   .object({
     id: z.string().min(1, { error: "Missing user id" }),
-    role: z.union(
-      [
-        z.enum(assignableRoleNames, { error: "Pick a valid role" }),
-        z
-          .array(z.enum(assignableRoleNames, { error: "Pick valid roles" }))
-          .min(1, { error: "Pick at least one role" })
-          .max(9, { error: "Too many roles" })
-          .refine((roles) => new Set(roles).size === roles.length, {
-            error: "Duplicate roles are not allowed",
-          }),
-      ],
-      { error: "Pick valid roles" },
-    ),
+    role: roleSelection,
   })
   .superRefine((data, ctx) => {
-    const roles = Array.isArray(data.role) ? data.role : [data.role];
-    const problem = findIncompatibleRoleCombo(roles);
-    if (problem) {
-      ctx.addIssue({ code: "custom", message: problem, path: ["role"] });
-    }
+    checkRoleCombo(data.role, ctx);
   });
 
 export type setRoleType = z.infer<typeof setRoleSchema>;
 
 export const setPasswordSchema = z.object({
   id: z.string().min(1, { error: "Missing user id" }),
-  password: z
-    .string()
-    .min(12, { error: "Password must be at least 12 characters" })
-    .max(128, { error: "Password is too long" })
-    .regex(/[A-Z]/, { error: "Password must include an uppercase letter" })
-    .regex(/[a-z]/, { error: "Password must include a lowercase letter" })
-    .regex(/[0-9]/, { error: "Password must include a number" })
-    .regex(/[^A-Za-z0-9]/, { error: "Password must include a symbol" }),
+  password: strongPassword,
 });
 
 export type setPasswordType = z.infer<typeof setPasswordSchema>;
-
-const banDatePattern = /^\d{4}-\d{2}-\d{2}$/;
-
-const isValidCalendarDate = (value: string): boolean => {
-  const parts = value.split("-");
-  const year = Number(parts[0]);
-  const month = Number(parts[1]);
-  const day = Number(parts[2]);
-  if (
-    !Number.isInteger(year) ||
-    !Number.isInteger(month) ||
-    !Number.isInteger(day)
-  ) {
-    return false;
-  }
-  if (month < 1 || month > 12 || day < 1 || day > 31) {
-    return false;
-  }
-  const date = new Date(year, month - 1, day);
-  return (
-    date.getFullYear() === year &&
-    date.getMonth() === month - 1 &&
-    date.getDate() === day
-  );
-};
-
-const toTodayKeyUTC = (): string => new Date().toISOString().slice(0, 10);
-
-const isTodayOrFutureDate = (value: string): boolean => {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
-  return value >= toTodayKeyUTC();
-};
 
 export const banUserSchema = z
   .object({
@@ -221,7 +285,7 @@ export const banUserSchema = z
     if (raw === "") {
       return;
     }
-    if (!banDatePattern.test(raw) || !isValidCalendarDate(raw)) {
+    if (!datePattern.test(raw) || !isValidCalendarDate(raw)) {
       ctx.addIssue({
         code: "custom",
         message: "Pick a valid date",
@@ -269,11 +333,7 @@ export const schoolSettingsSchema = z
         error: "Use format YYYY/YYYY like 2026/2027",
       }),
     address: z.string().trim().max(200, { error: "Address is too long" }),
-    email: z
-      .string()
-      .trim()
-      .transform((value) => value.toLowerCase())
-      .pipe(z.email({ error: "Enter a valid email address" })),
+    email: normalizedEmail("Enter a valid email address"),
     motto: z.string().trim().max(150, { error: "Motto is too long" }),
     phone: z
       .string()
@@ -303,13 +363,9 @@ export const schoolSettingsSchema = z
           .regex(/^\+\d[\d\s\-.()]*$/, {
             error: "Use international format like +91 9876543210",
           })
-          .refine(
-            (value) => {
-              const digits = value.replace(/\D/g, "");
-              return digits.length >= 7 && digits.length <= 15;
-            },
-            { error: "Enter a valid phone number" },
-          ),
+          .refine((value) => digitsInRange(value, 7, 15), {
+            error: "Enter a valid phone number",
+          }),
       ),
     schoolName: z
       .string()
@@ -397,6 +453,22 @@ export const workingDaySchema = z.object({
 
 export type workingDayType = z.infer<typeof workingDaySchema>;
 
+export const cloneYearSchema = z
+  .object({
+    sourceYearId: z.string().min(1, { error: "Pick a source year" }),
+    targetYearId: z.string().min(1, { error: "Pick a target year" }),
+  })
+  .superRefine((data, ctx) => {
+    checkSourceNotTarget(
+      data.sourceYearId,
+      data.targetYearId,
+      ctx,
+      "targetYearId",
+    );
+  });
+
+export type cloneYearType = z.infer<typeof cloneYearSchema>;
+
 export const approvalActionNames = APPROVAL_ACTIONS;
 
 export const approvalStatusNames = [
@@ -419,6 +491,12 @@ export const approvalDecisionSchema = z.object({
 });
 
 export type approvalDecisionType = z.infer<typeof approvalDecisionSchema>;
+
+export const approvalResubmitSchema = z.object({
+  id: z.string().min(1, { error: "Missing approval id" }),
+});
+
+export type approvalResubmitType = z.infer<typeof approvalResubmitSchema>;
 
 export const classBandNames = [
   "PRE_PRIMARY",
@@ -546,14 +624,7 @@ export const phoneSchema = z
   .min(7, { error: "Enter a valid phone number" })
   .max(20, { error: "Phone number is too long" })
   .refine(
-    (value) => {
-      const digits = value.replace(/\D/g, "");
-      return (
-        digits.length >= 10 &&
-        digits.length <= 15 &&
-        /^\+?[0-9\s\-.()]+$/.test(value)
-      );
-    },
+    (value) => digitsInRange(value, 10, 15) && /^\+?[0-9\s\-.()]+$/.test(value),
     { error: "Enter 10 to 15 digits with optional + prefix" },
   );
 
@@ -588,17 +659,111 @@ const optionalId = z.string().trim().max(100).nullable().optional();
 const optionalText = (max: number) =>
   z.string().trim().max(max).nullable().optional();
 
-const emailFormat = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const studentCoreFields = {
+  address: addressField,
+  classId: z.string().min(1, { error: "Pick a class" }),
+  dob: z.string().trim().min(1, { error: "Pick a date of birth" }),
+  firstName: firstNameField,
+  gender: z.enum(genderNames, { error: "Pick a valid gender" }),
+  lastName: lastNameField,
+  photoPath: optionalText(255),
+  previousSchool: optionalText(120),
+  sectionId: optionalId,
+  yearId: z.string().min(1, { error: "Pick an academic year" }),
+};
 
-const datePattern = /^\d{4}-\d{2}-\d{2}$/;
+const checkStudentDetails = (
+  data: { dob: string; photoPath?: string | null | undefined },
+  ctx: z.RefinementCtx,
+): void => {
+  if (!datePattern.test(data.dob) || !isValidCalendarDate(data.dob)) {
+    ctx.addIssue({
+      code: "custom",
+      message: "Pick a valid date of birth",
+      path: ["dob"],
+    });
+    return;
+  }
+  const dob = new Date(`${data.dob}T00:00:00`);
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+  if (dob >= today) {
+    ctx.addIssue({
+      code: "custom",
+      message: "Date of birth must be in the past",
+      path: ["dob"],
+    });
+    return;
+  }
+  const age =
+    (today.getTime() - dob.getTime()) / (365.25 * 24 * 60 * 60 * 1000);
+  if (age < 2 || age > 30) {
+    ctx.addIssue({
+      code: "custom",
+      message: "Age must be between 2 and 30 years",
+      path: ["dob"],
+    });
+  }
+  const photo = (data.photoPath ?? "").trim();
+  if (photo !== "") {
+    if (
+      photo.includes("..") ||
+      photo.startsWith("/") ||
+      photo.length > 255 ||
+      !/^[A-Za-z0-9._\-/]+$/.test(photo)
+    ) {
+      ctx.addIssue({
+        code: "custom",
+        message: "Photo path is not valid",
+        path: ["photoPath"],
+      });
+    } else {
+      const lower = photo.toLowerCase();
+      const allowed = [".png", ".jpg", ".jpeg", ".webp", ".pdf"];
+      if (!allowed.some((ext) => lower.endsWith(ext))) {
+        ctx.addIssue({
+          code: "custom",
+          message: "Photo must be an image or PDF",
+          path: ["photoPath"],
+        });
+      }
+    }
+  }
+};
+
+const guardianCoreFields = {
+  address: addressField,
+  email: optionalEmail,
+  name: fullNameField,
+  phone: phoneSchema,
+  relation: z.enum(guardianRelationNames, {
+    error: "Pick a valid relation",
+  }),
+  relationNote: optionalText(100),
+};
+
+const checkGuardianDetails = (
+  data: {
+    email?: string | null | undefined;
+    relation: string;
+    relationNote?: string | null | undefined;
+  },
+  ctx: z.RefinementCtx,
+): void => {
+  checkOptionalEmail(data, ctx);
+  const note = (data.relationNote ?? "").trim();
+  if (data.relation === "OTHER" && note === "") {
+    ctx.addIssue({
+      code: "custom",
+      message: "Add a note for relation other",
+      path: ["relationNote"],
+    });
+  }
+};
 
 export const staffSchema = z
   .object({
-    address: z
-      .string()
-      .trim()
-      .min(1, { error: "Enter an address" })
-      .max(200, { error: "Address is too long" }),
+    address: addressField,
     designation: z
       .string()
       .trim()
@@ -613,37 +778,18 @@ export const staffSchema = z
       .regex(/^[A-Za-z0-9-]+$/, {
         error: "Employee ID can use letters, numbers and dashes",
       }),
-    firstName: z
-      .string()
-      .trim()
-      .min(1, { error: "Enter a first name" })
-      .max(50, { error: "First name is too long" }),
+    firstName: firstNameField,
     id: z.string().min(1, { error: "Missing staff id" }).optional(),
     isActive: z.boolean(),
     joiningDate: z.string().trim().min(1, { error: "Pick a joining date" }),
-    lastName: z
-      .string()
-      .trim()
-      .min(1, { error: "Enter a last name" })
-      .max(50, { error: "Last name is too long" }),
+    lastName: lastNameField,
     phone: phoneSchema,
     userId: optionalId,
     wardNote: optionalText(500),
     wardStudentId: optionalId,
   })
   .superRefine((data, ctx) => {
-    if (
-      data.email !== undefined &&
-      data.email !== null &&
-      data.email.trim() !== "" &&
-      !emailFormat.test(data.email.trim().toLowerCase())
-    ) {
-      ctx.addIssue({
-        code: "custom",
-        message: "Enter a valid email address",
-        path: ["email"],
-      });
-    }
+    checkOptionalEmail(data, ctx);
     if (
       !datePattern.test(data.joiningDate) ||
       !isValidCalendarDate(data.joiningDate)
@@ -671,136 +817,29 @@ export type staffType = z.infer<typeof staffSchema>;
 
 export const guardianSchema = z
   .object({
-    address: z
-      .string()
-      .trim()
-      .min(1, { error: "Enter an address" })
-      .max(200, { error: "Address is too long" }),
-    email: optionalEmail,
+    ...guardianCoreFields,
     id: z.string().min(1, { error: "Missing guardian id" }).optional(),
-    name: z
-      .string()
-      .trim()
-      .min(1, { error: "Enter a name" })
-      .max(100, { error: "Name is too long" }),
-    phone: phoneSchema,
-    relation: z.enum(guardianRelationNames, {
-      error: "Pick a valid relation",
-    }),
-    relationNote: optionalText(100),
     userId: optionalId,
   })
   .superRefine((data, ctx) => {
-    if (
-      data.email !== undefined &&
-      data.email !== null &&
-      data.email.trim() !== "" &&
-      !emailFormat.test(data.email.trim().toLowerCase())
-    ) {
-      ctx.addIssue({
-        code: "custom",
-        message: "Enter a valid email address",
-        path: ["email"],
-      });
-    }
-    const note = (data.relationNote ?? "").trim();
-    if (data.relation === "OTHER" && note === "") {
-      ctx.addIssue({
-        code: "custom",
-        message: "Add a note for relation other",
-        path: ["relationNote"],
-      });
-    }
+    checkGuardianDetails(data, ctx);
   });
 
 export type guardianType = z.infer<typeof guardianSchema>;
 
 export const studentSchema = z
   .object({
-    address: z
-      .string()
-      .trim()
-      .min(1, { error: "Enter an address" })
-      .max(200, { error: "Address is too long" }),
+    ...studentCoreFields,
     admissionStatus: z
       .enum(studentAdmissionStatusNames, {
         error: "Pick a valid status",
       })
       .optional(),
-    classId: z.string().min(1, { error: "Pick a class" }),
-    dob: z.string().trim().min(1, { error: "Pick a date of birth" }),
-    firstName: z
-      .string()
-      .trim()
-      .min(1, { error: "Enter a first name" })
-      .max(50, { error: "First name is too long" }),
-    gender: z.enum(genderNames, { error: "Pick a valid gender" }),
     id: z.string().min(1, { error: "Missing student id" }).optional(),
-    lastName: z
-      .string()
-      .trim()
-      .min(1, { error: "Enter a last name" })
-      .max(50, { error: "Last name is too long" }),
-    photoPath: optionalText(255),
-    previousSchool: optionalText(120),
-    sectionId: optionalId,
     userId: optionalId,
-    yearId: z.string().min(1, { error: "Pick an academic year" }),
   })
   .superRefine((data, ctx) => {
-    if (!datePattern.test(data.dob) || !isValidCalendarDate(data.dob)) {
-      ctx.addIssue({
-        code: "custom",
-        message: "Pick a valid date of birth",
-        path: ["dob"],
-      });
-      return;
-    }
-    const dob = new Date(`${data.dob}T00:00:00`);
-    const today = new Date();
-    today.setHours(0, 0, 0, 0);
-    if (dob >= today) {
-      ctx.addIssue({
-        code: "custom",
-        message: "Date of birth must be in the past",
-        path: ["dob"],
-      });
-      return;
-    }
-    const age =
-      (today.getTime() - dob.getTime()) / (365.25 * 24 * 60 * 60 * 1000);
-    if (age < 2 || age > 30) {
-      ctx.addIssue({
-        code: "custom",
-        message: "Age must be between 2 and 30 years",
-        path: ["dob"],
-      });
-    }
-    const photo = (data.photoPath ?? "").trim();
-    if (photo !== "") {
-      if (
-        photo.includes("..") ||
-        photo.startsWith("/") ||
-        photo.length > 255 ||
-        !/^[A-Za-z0-9._\-/]+$/.test(photo)
-      ) {
-        ctx.addIssue({
-          code: "custom",
-          message: "Photo path is not valid",
-          path: ["photoPath"],
-        });
-      } else {
-        const lower = photo.toLowerCase();
-        const allowed = [".png", ".jpg", ".jpeg", ".webp", ".pdf"];
-        if (!allowed.some((ext) => lower.endsWith(ext))) {
-          ctx.addIssue({
-            code: "custom",
-            message: "Photo must be an image or PDF",
-            path: ["photoPath"],
-          });
-        }
-      }
-    }
+    checkStudentDetails(data, ctx);
   });
 
 export type studentType = z.infer<typeof studentSchema>;
@@ -853,125 +892,18 @@ export type documentChecklistType = z.infer<typeof documentChecklistSchema>;
 
 export const admissionStudentSchema = z
   .object({
-    address: z
-      .string()
-      .trim()
-      .min(1, { error: "Enter an address" })
-      .max(200, { error: "Address is too long" }),
-    classId: z.string().min(1, { error: "Pick a class" }),
-    dob: z.string().trim().min(1, { error: "Pick a date of birth" }),
-    firstName: z
-      .string()
-      .trim()
-      .min(1, { error: "Enter a first name" })
-      .max(50, { error: "First name is too long" }),
-    gender: z.enum(genderNames, { error: "Pick a valid gender" }),
-    lastName: z
-      .string()
-      .trim()
-      .min(1, { error: "Enter a last name" })
-      .max(50, { error: "Last name is too long" }),
-    photoPath: optionalText(255),
-    previousSchool: optionalText(120),
-    sectionId: optionalId,
-    yearId: z.string().min(1, { error: "Pick an academic year" }),
+    ...studentCoreFields,
   })
   .superRefine((data, ctx) => {
-    if (!datePattern.test(data.dob) || !isValidCalendarDate(data.dob)) {
-      ctx.addIssue({
-        code: "custom",
-        message: "Pick a valid date of birth",
-        path: ["dob"],
-      });
-      return;
-    }
-    const dob = new Date(`${data.dob}T00:00:00`);
-    const today = new Date();
-    today.setHours(0, 0, 0, 0);
-    if (dob >= today) {
-      ctx.addIssue({
-        code: "custom",
-        message: "Date of birth must be in the past",
-        path: ["dob"],
-      });
-      return;
-    }
-    const age =
-      (today.getTime() - dob.getTime()) / (365.25 * 24 * 60 * 60 * 1000);
-    if (age < 2 || age > 30) {
-      ctx.addIssue({
-        code: "custom",
-        message: "Age must be between 2 and 30 years",
-        path: ["dob"],
-      });
-    }
-    const photo = (data.photoPath ?? "").trim();
-    if (photo !== "") {
-      if (
-        photo.includes("..") ||
-        photo.startsWith("/") ||
-        photo.length > 255 ||
-        !/^[A-Za-z0-9._\-/]+$/.test(photo)
-      ) {
-        ctx.addIssue({
-          code: "custom",
-          message: "Photo path is not valid",
-          path: ["photoPath"],
-        });
-      } else {
-        const lower = photo.toLowerCase();
-        const allowed = [".png", ".jpg", ".jpeg", ".webp", ".pdf"];
-        if (!allowed.some((ext) => lower.endsWith(ext))) {
-          ctx.addIssue({
-            code: "custom",
-            message: "Photo must be an image or PDF",
-            path: ["photoPath"],
-          });
-        }
-      }
-    }
+    checkStudentDetails(data, ctx);
   });
 
 export const admissionGuardianSchema = z
   .object({
-    address: z
-      .string()
-      .trim()
-      .min(1, { error: "Enter an address" })
-      .max(200, { error: "Address is too long" }),
-    email: optionalEmail,
-    name: z
-      .string()
-      .trim()
-      .min(1, { error: "Enter a name" })
-      .max(100, { error: "Name is too long" }),
-    phone: phoneSchema,
-    relation: z.enum(guardianRelationNames, {
-      error: "Pick a valid relation",
-    }),
-    relationNote: optionalText(100),
+    ...guardianCoreFields,
   })
   .superRefine((data, ctx) => {
-    if (
-      data.email !== undefined &&
-      data.email !== null &&
-      data.email.trim() !== "" &&
-      !emailFormat.test(data.email.trim().toLowerCase())
-    ) {
-      ctx.addIssue({
-        code: "custom",
-        message: "Enter a valid email address",
-        path: ["email"],
-      });
-    }
-    const note = (data.relationNote ?? "").trim();
-    if (data.relation === "OTHER" && note === "") {
-      ctx.addIssue({
-        code: "custom",
-        message: "Add a note for relation other",
-        path: ["relationNote"],
-      });
-    }
+    checkGuardianDetails(data, ctx);
   });
 
 export const admissionSubmitSchema = z.object({
@@ -1055,6 +987,116 @@ export const enrollmentSchema = z.object({
 });
 
 export type enrollmentType = z.infer<typeof enrollmentSchema>;
+
+export const promotionRunStatusNames = [
+  "STAGED",
+  "SUBMITTED",
+  "APPROVED",
+  "REJECTED",
+  "APPLIED",
+  "FAILED",
+] as const;
+
+export const promotionDecisionKindNames = [
+  "PROMOTE",
+  "REPEAT",
+  "DETAIN",
+  "GRADUATED",
+] as const;
+
+export const promotionRunSchema = z
+  .object({
+    classId: z.string().min(1, { error: "Pick a class" }),
+    fromYearId: z.string().min(1, { error: "Pick a source year" }),
+    toYearId: z.string().min(1, { error: "Pick a target year" }),
+  })
+  .superRefine((data, ctx) => {
+    checkSourceNotTarget(data.fromYearId, data.toYearId, ctx, "toYearId");
+  });
+
+export type promotionRunType = z.infer<typeof promotionRunSchema>;
+
+export const promotionDecisionUpdateSchema = z
+  .object({
+    decision: z.enum(promotionDecisionKindNames, {
+      error: "Pick a valid decision",
+    }),
+    id: z.string().min(1, { error: "Missing decision id" }),
+    reason: z.string().trim().max(500).nullable().optional(),
+    streamId: z.string().trim().max(100).nullable().optional(),
+    toClassId: z.string().trim().max(100).nullable().optional(),
+    toRoll: z
+      .string()
+      .trim()
+      .max(20)
+      .nullable()
+      .optional()
+      .refine(
+        (value) => {
+          const trimmed = (value ?? "").trim();
+          return trimmed === "" || /^[A-Za-z0-9-]+$/.test(trimmed);
+        },
+        { error: "Roll number can use letters, numbers and dashes" },
+      ),
+    toSectionId: z.string().trim().max(100).nullable().optional(),
+  })
+  .superRefine((data, ctx) => {
+    const targetClass = (data.toClassId ?? "").trim();
+    const targetSection = (data.toSectionId ?? "").trim();
+    const targetRoll = (data.toRoll ?? "").trim();
+    const reason = (data.reason ?? "").trim();
+    if (data.decision === "GRADUATED") {
+      if (targetClass !== "" || targetSection !== "" || targetRoll !== "") {
+        ctx.addIssue({
+          code: "custom",
+          message: "Graduation needs no target class or roll.",
+          path: ["toClassId"],
+        });
+      }
+      return;
+    }
+    if (targetClass === "") {
+      ctx.addIssue({
+        code: "custom",
+        message: "Pick a target class.",
+        path: ["toClassId"],
+      });
+    }
+    if (targetSection === "") {
+      ctx.addIssue({
+        code: "custom",
+        message: "Pick a target section.",
+        path: ["toSectionId"],
+      });
+    }
+    if (targetRoll === "") {
+      ctx.addIssue({
+        code: "custom",
+        message: "Enter a target roll number.",
+        path: ["toRoll"],
+      });
+    }
+    if (
+      (data.decision === "REPEAT" || data.decision === "DETAIN") &&
+      reason === ""
+    ) {
+      ctx.addIssue({
+        code: "custom",
+        message: "A reason is required to hold back.",
+        path: ["reason"],
+      });
+    }
+  });
+
+export type promotionDecisionUpdateType = z.infer<
+  typeof promotionDecisionUpdateSchema
+>;
+
+export const promotionRunRequestSchema = z.object({
+  runId: z.string().min(1, { error: "Missing promotion run" }),
+});
+
+export type promotionRunRequestType = z.infer<typeof promotionRunRequestSchema>;
 
 export const transferRequestSchema = z.object({
   enrollmentId: z.string().min(1, { error: "Missing enrollment" }),
@@ -1511,50 +1553,6 @@ export const examNameLabels: Record<string, string> = {
   BOARD_PRELIM: "Board prelim",
 };
 
-const examDatePattern = /^\d{4}-\d{2}-\d{2}$/;
-
-const isValidExamDate = (value: string): boolean => {
-  const parts = value.split("-");
-  const year = Number(parts[0]);
-  const month = Number(parts[1]);
-  const day = Number(parts[2]);
-  if (
-    !Number.isInteger(year) ||
-    !Number.isInteger(month) ||
-    !Number.isInteger(day)
-  ) {
-    return false;
-  }
-  const date = new Date(year, month - 1, day);
-  return (
-    date.getFullYear() === year &&
-    date.getMonth() === month - 1 &&
-    date.getDate() === day
-  );
-};
-
-const marksDecimal = (field: string) =>
-  z
-    .number({ error: `Enter ${field}` })
-    .finite({ error: `Enter ${field}` })
-    .positive({ error: `${field} must be positive` })
-    .max(100000, { error: `${field} is too large` })
-    .refine((value) => Math.round(value * 100) / 100 === value, {
-      error: `${field} allows at most 2 decimals`,
-      path: [],
-    });
-
-const scoreDecimal = (field: string) =>
-  z
-    .number({ error: `Enter ${field}` })
-    .finite({ error: `Enter ${field}` })
-    .min(0, { error: `${field} cannot be negative` })
-    .max(100000, { error: `${field} is too large` })
-    .refine((value) => Math.round(value * 100) / 100 === value, {
-      error: `${field} allows at most 2 decimals`,
-      path: [],
-    });
-
 export const toMarksHundredths = (value: number): number =>
   Math.round(value * 100);
 
@@ -1569,14 +1567,14 @@ export const examSchema = z
     endDate: z
       .string()
       .trim()
-      .regex(examDatePattern, { error: "Use YYYY-MM-DD" })
-      .refine(isValidExamDate, { error: "Enter a valid end date" }),
+      .regex(datePattern, { error: "Use YYYY-MM-DD" })
+      .refine(isValidCalendarDate, { error: "Enter a valid end date" }),
     name: z.enum(examNameNames, { error: "Pick a valid exam" }),
     startDate: z
       .string()
       .trim()
-      .regex(examDatePattern, { error: "Use YYYY-MM-DD" })
-      .refine(isValidExamDate, { error: "Enter a valid start date" }),
+      .regex(datePattern, { error: "Use YYYY-MM-DD" })
+      .refine(isValidCalendarDate, { error: "Enter a valid start date" }),
     streamId: z.string().trim().max(100).nullable().optional(),
     yearId: z.string().min(1, { error: "Pick an academic year" }),
   })
@@ -1598,8 +1596,8 @@ export const examPaperSchema = z
     date: z
       .string()
       .trim()
-      .regex(examDatePattern, { error: "Use YYYY-MM-DD" })
-      .refine(isValidExamDate, { error: "Enter a valid date" }),
+      .regex(datePattern, { error: "Use YYYY-MM-DD" })
+      .refine(isValidCalendarDate, { error: "Enter a valid date" }),
     durationMin: z
       .number({ error: "Enter duration" })
       .int({ error: "Duration must be whole minutes" })
@@ -1697,3 +1695,202 @@ export const marksEntrySchema = z.object({
 });
 
 export type marksEntryType = z.infer<typeof marksEntrySchema>;
+
+export const noticeTypeNames = [
+  "ADMISSION",
+  "APPROVAL",
+  "FEE_RECEIPT",
+  "EXAM_UPDATE",
+  "MEETING",
+  "GENERAL",
+] as const;
+
+export const importKindNames = [
+  "GUARDIAN",
+  "STUDENT",
+  "STAFF",
+  "ENROLLMENT",
+] as const;
+
+export const importStatusNames = [
+  "PENDING",
+  "APPROVED",
+  "REJECTED",
+  "APPLIED",
+  "FAILED",
+] as const;
+
+export const delegationScopeNames = [...APPROVAL_ACTIONS, "*"] as const;
+
+export const delegationSchema = z
+  .object({
+    endAt: z.string().trim().min(1, { error: "Pick an end date" }),
+    id: z.string().min(1, { error: "Missing delegation id" }).optional(),
+    reason: z.string().trim().max(500).nullable().optional(),
+    scope: z.enum(delegationScopeNames, { error: "Pick a valid scope" }),
+    startAt: z.string().trim().min(1, { error: "Pick a start date" }),
+    toId: z.string().min(1, { error: "Pick a delegate" }),
+  })
+  .superRefine((data, ctx) => {
+    const startValid =
+      datePattern.test(data.startAt) && isValidCalendarDate(data.startAt);
+    const endValid =
+      datePattern.test(data.endAt) && isValidCalendarDate(data.endAt);
+    if (!startValid) {
+      ctx.addIssue({
+        code: "custom",
+        message: "Pick a valid start date",
+        path: ["startAt"],
+      });
+    }
+    if (!endValid) {
+      ctx.addIssue({
+        code: "custom",
+        message: "Pick a valid end date",
+        path: ["endAt"],
+      });
+    }
+    if (!startValid || !endValid) return;
+    if (data.startAt > data.endAt) {
+      ctx.addIssue({
+        code: "custom",
+        message: "End date is before start date",
+        path: ["endAt"],
+      });
+    }
+  });
+
+export type delegationType = z.infer<typeof delegationSchema>;
+
+export const meetingSchema = z.object({
+  agenda: z.string().trim().max(2000).nullable().optional(),
+  attendeeIds: z.array(z.string().trim().min(1)).max(200).optional(),
+  id: z.string().min(1, { error: "Missing meeting id" }).optional(),
+  inviteNote: z.string().trim().max(2000).nullable().optional(),
+  location: z.string().trim().max(200).nullable().optional(),
+  minutes: z.string().trim().max(5000).nullable().optional(),
+  scheduledAt: z.string().trim().min(1, { error: "Pick a date and time" }),
+  title: z
+    .string()
+    .trim()
+    .min(1, { error: "Enter a title" })
+    .max(120, { error: "Title is too long" }),
+});
+
+export type meetingType = z.infer<typeof meetingSchema>;
+
+export const meetingAttendeeSchema = z.object({
+  meetingId: z.string().min(1, { error: "Missing meeting" }),
+  present: z.boolean().nullable(),
+  userId: z.string().min(1, { error: "Pick a user" }),
+});
+
+export type meetingAttendeeType = z.infer<typeof meetingAttendeeSchema>;
+
+export const meetingBulkAttendanceSchema = z.object({
+  marks: z
+    .array(
+      z.object({
+        present: z.boolean().nullable(),
+        userId: z.string().min(1, { error: "Pick a user" }),
+      }),
+    )
+    .max(500),
+  meetingId: z.string().min(1, { error: "Missing meeting" }),
+});
+
+export type meetingBulkAttendanceType = z.infer<
+  typeof meetingBulkAttendanceSchema
+>;
+
+export const meetingUserSearchSchema = z.object({
+  query: z.string().trim().max(100).optional(),
+  role: z.string().trim().max(50).optional(),
+});
+
+export type meetingUserSearchType = z.infer<typeof meetingUserSearchSchema>;
+
+export const noticeSchema = z.object({
+  body: z
+    .string()
+    .trim()
+    .min(1, { error: "Enter a body" })
+    .max(5000, { error: "Body is too long" }),
+  classId: z.string().trim().max(100).nullable().optional(),
+  id: z.string().min(1, { error: "Missing notice id" }).optional(),
+  title: z
+    .string()
+    .trim()
+    .min(1, { error: "Enter a title" })
+    .max(120, { error: "Title is too long" }),
+  type: z.enum(noticeTypeNames, { error: "Pick a valid type" }),
+  yearId: z.string().trim().max(100).nullable().optional(),
+});
+
+export type noticeType = z.infer<typeof noticeSchema>;
+
+export const certificateIssueSchema = z.object({
+  number: z
+    .string()
+    .trim()
+    .max(40)
+    .nullable()
+    .optional()
+    .refine(
+      (value) => {
+        const trimmed = (value ?? "").trim();
+        return trimmed === "" || /^[A-Za-z0-9/-]+$/.test(trimmed);
+      },
+      { error: "Number can use letters, numbers, slash and dash" },
+    ),
+  reason: z
+    .string()
+    .trim()
+    .min(1, { error: "Enter a reason" })
+    .max(500, { error: "Reason is too long" }),
+  studentId: z.string().min(1, { error: "Pick a student" }),
+  yearId: z.string().min(1, { error: "Pick an academic year" }),
+});
+
+export type certificateIssueType = z.infer<typeof certificateIssueSchema>;
+
+export const importBatchRequestSchema = z.object({
+  filename: z
+    .string()
+    .trim()
+    .min(1, { error: "Missing filename" })
+    .max(120, { error: "Filename is too long" }),
+  kind: z.enum(importKindNames, { error: "Pick a valid kind" }),
+});
+
+export type importBatchRequestType = z.infer<typeof importBatchRequestSchema>;
+
+export const importDecideSchema = z.object({
+  id: z.string().min(1, { error: "Missing batch id" }),
+  reason: z.string().trim().max(500).nullable().optional(),
+});
+
+export type importDecideType = z.infer<typeof importDecideSchema>;
+
+export const reportFinalizeSchema = z.object({
+  classId: z.string().min(1, { error: "Pick a class" }),
+  examId: z.string().min(1, { error: "Pick an exam" }),
+  remarks: z.string().trim().max(1000).nullable().optional(),
+  sectionId: z.string().min(1, { error: "Select a section" }),
+  studentId: z.string().min(1, { error: "Pick a student" }),
+  yearId: z.string().min(1, { error: "Pick an academic year" }),
+});
+
+export type reportFinalizeType = z.infer<typeof reportFinalizeSchema>;
+
+export const reportCorrectSchema = z.object({
+  reason: z
+    .string()
+    .trim()
+    .min(1, { error: "Enter a reason" })
+    .max(500, { error: "Reason is too long" }),
+  remarks: z.string().trim().max(1000).nullable().optional(),
+  reportId: z.string().min(1, { error: "Missing report" }),
+});
+
+export type reportCorrectType = z.infer<typeof reportCorrectSchema>;

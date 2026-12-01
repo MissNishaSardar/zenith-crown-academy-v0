@@ -13,6 +13,7 @@ export const serverEnv = createEnv({
     BETTER_AUTH_SECRET: z.string().min(32, {
       error: "BETTER_AUTH_SECRET must be at least 32 characters",
     }),
+    BETTER_AUTH_TRUSTED_ORIGINS: z.string().optional(),
     NEXT_TELEMETRY_DISABLED: z.enum(["1", "0"]).optional(),
     CHECKPOINT_DISABLE: z.enum(["1", "0"]).optional(),
   },

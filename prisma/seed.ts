@@ -787,6 +787,46 @@ const main = async () => {
     }
     console.log("Seeded curriculum demo units and minimum for F1");
   }
+
+  const seedPrincipal = await prisma.user.findUnique({
+    where: { email: "principal@gmail.com" },
+  });
+  const seedYear =
+    (await prisma.academicYear.findFirst({
+      where: { status: "CURRENT" },
+    })) ?? (await prisma.academicYear.findFirst());
+  if (seedPrincipal && seedYear) {
+    const demoMeeting = await prisma.meeting.findFirst({
+      where: { title: "Weekly academic review" },
+    });
+    if (!demoMeeting) {
+      await prisma.meeting.create({
+        data: {
+          agenda: "Attendance, discipline, and timetable cover",
+          createdBy: seedPrincipal.id,
+          location: "Staff room",
+          minutes: null,
+          scheduledAt: new Date("2026-09-01T10:00:00"),
+          title: "Weekly academic review",
+        },
+      });
+    }
+    const demoNotice = await prisma.notice.findFirst({
+      where: { title: "Welcome to the new term" },
+    });
+    if (!demoNotice) {
+      await prisma.notice.create({
+        data: {
+          body: "Classes resume as per the calendar. Check the timetable for room updates.",
+          createdBy: seedPrincipal.id,
+          title: "Welcome to the new term",
+          type: "GENERAL",
+          yearId: seedYear.id,
+        },
+      });
+    }
+    console.log("Seeded demo meeting and notice for I1");
+  }
 };
 
 main()
