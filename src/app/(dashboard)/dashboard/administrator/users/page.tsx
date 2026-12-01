@@ -14,6 +14,7 @@ import type { SortingState } from "@tanstack/react-table";
 import type { Prisma } from "@generated/prisma/client";
 import UsersDataTable from "@/components/Admin/UsersDataTable";
 import UsersToolbar from "@/components/Admin/UsersToolbar";
+import { firstParam, parseListPage } from "@/lib/search-params";
 
 export const metadata: Metadata = {
   title: "Users",
@@ -38,9 +39,6 @@ const sortKeys = ["createdAt", "email", "name", "role", "username"] as const;
 
 type SortKey = (typeof sortKeys)[number];
 
-const firstParam = (value: string | string[] | undefined): string =>
-  Array.isArray(value) ? (value[0] ?? "") : (value ?? "");
-
 const isSortKey = (value: string): value is SortKey =>
   (sortKeys as readonly string[]).includes(value);
 
@@ -60,9 +58,6 @@ const UsersPage = async ({ searchParams }: UsersPageProps) => {
   const bannedParam = firstParam(raw.banned);
   const bannedFilter =
     bannedParam === "banned" || bannedParam === "active" ? bannedParam : "all";
-  const parsedPage = Number.parseInt(firstParam(raw.page), 10);
-  const requestedPage =
-    Number.isFinite(parsedPage) && parsedPage >= 1 ? parsedPage : 1;
   const sortParam = firstParam(raw.sort);
   const sort: SortKey = isSortKey(sortParam) ? sortParam : "createdAt";
   const dir = firstParam(raw.dir) === "desc" ? "desc" : "asc";
@@ -110,8 +105,7 @@ const UsersPage = async ({ searchParams }: UsersPageProps) => {
   }
 
   const total = await prisma.user.count({ where });
-  const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
-  const page = Math.min(requestedPage, totalPages);
+  const { page, totalPages } = parseListPage(raw, total, PAGE_SIZE);
 
   const sortOrders: Record<SortKey, Prisma.UserOrderByWithRelationInput> = {
     createdAt: { createdAt: dir },

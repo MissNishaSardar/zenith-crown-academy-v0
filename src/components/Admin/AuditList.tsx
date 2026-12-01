@@ -188,7 +188,7 @@ const AuditList = ({
               onClick={(event) => event.stopPropagation()}>
               {diffs.length > 0 ?
                 <span className="flex flex-col gap-1 text-xs">
-                  {diffs.map((diff) => (
+                  {diffs.map((diff: AuditRowDiff) => (
                     <span
                       className="rounded-md border px-2 py-1"
                       key={diff.field}>

@@ -21,9 +21,34 @@ const getSession = cache(async (): Promise<Session | null> => {
   return auth.api.getSession({ headers: requestHeaders });
 });
 
+const isEffectivelyBannedUser = (
+  banned: unknown,
+  banExpires: unknown,
+): boolean => {
+  if (banned !== true) {
+    return false;
+  }
+  if (banExpires === null || banExpires === undefined) {
+    return true;
+  }
+  const expires =
+    banExpires instanceof Date ? banExpires : new Date(banExpires as string);
+  if (Number.isNaN(expires.getTime())) {
+    return true;
+  }
+  return expires > new Date();
+};
+
 export const requireSession = async (): Promise<Session> => {
   const session = await getSession();
   if (!session) {
+    redirect("/login");
+  }
+  const user = session.user as unknown as {
+    banned?: unknown;
+    banExpires?: unknown;
+  };
+  if (isEffectivelyBannedUser(user.banned, user.banExpires)) {
     redirect("/login");
   }
   return session;

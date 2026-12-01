@@ -17,6 +17,7 @@ import {
   AlertDialogTitle,
 } from "@/components/shadcnui/alert-dialog";
 import { Badge } from "@/components/shadcnui/badge";
+import { Alert, AlertDescription } from "@/components/shadcnui/alert";
 import { Button } from "@/components/shadcnui/button";
 import DataTable, {
   DataTablePagination,
@@ -359,11 +360,9 @@ const SessionsList = ({
               </AlertDialogDescription>
             </AlertDialogHeader>
             {error ?
-              <p
-                role="alert"
-                className="bg-destructive/10 text-destructive rounded-lg px-3.5 py-2.5 text-[13.5px] leading-relaxed">
-                {error}
-              </p>
+              <Alert variant="destructive">
+                <AlertDescription>{error}</AlertDescription>
+              </Alert>
             : null}
             <AlertDialogFooter>
               <AlertDialogCancel disabled={isRevoking}>
@@ -405,11 +404,9 @@ const SessionsList = ({
               </AlertDialogDescription>
             </AlertDialogHeader>
             {allError ?
-              <p
-                role="alert"
-                className="bg-destructive/10 text-destructive rounded-lg px-3.5 py-2.5 text-[13.5px] leading-relaxed">
-                {allError}
-              </p>
+              <Alert variant="destructive">
+                <AlertDescription>{allError}</AlertDescription>
+              </Alert>
             : null}
             <AlertDialogFooter>
               <AlertDialogCancel disabled={isRevokingAll}>

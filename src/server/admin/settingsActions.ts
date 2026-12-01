@@ -18,6 +18,15 @@ import { assertPermission } from "@/server/guards";
 const MAX_LOGO_BYTES = 2 * 1024 * 1024;
 const ALLOWED_LOGO_TYPES = new Set(["image/jpeg", "image/png", "image/webp"]);
 
+const revalidateBrandingPaths = () => {
+  revalidatePath("/dashboard/administrator/settings");
+  revalidatePath("/dashboard", "layout");
+  revalidatePath("/");
+  revalidatePath("/login");
+  revalidatePath("/forgot-password");
+  revalidatePath("/reset-password");
+};
+
 export type UpdateSchoolSettingsResult =
   | { ok: true }
   | {
@@ -98,12 +107,7 @@ export const updateSchoolSettings = async (
     entityId: row.id,
   });
 
-  revalidatePath("/dashboard/administrator/settings");
-  revalidatePath("/dashboard", "layout");
-  revalidatePath("/");
-  revalidatePath("/login");
-  revalidatePath("/forgot-password");
-  revalidatePath("/reset-password");
+  revalidateBrandingPaths();
   return { ok: true };
 };
 
@@ -190,11 +194,6 @@ export const uploadSchoolLogo = async (
     entityId: row.id,
   });
 
-  revalidatePath("/dashboard/administrator/settings");
-  revalidatePath("/dashboard", "layout");
-  revalidatePath("/");
-  revalidatePath("/login");
-  revalidatePath("/forgot-password");
-  revalidatePath("/reset-password");
+  revalidateBrandingPaths();
   return { logoPath, ok: true };
 };

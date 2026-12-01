@@ -8,6 +8,7 @@ import prisma from "@/lib/dbClient/prisma";
 import { requirePermission } from "@/server/guards";
 
 import SessionsList from "@/components/Admin/SessionsList";
+import { parseListPage } from "@/lib/search-params";
 
 export const metadata: Metadata = {
   title: "Sessions",
@@ -23,16 +24,9 @@ type SessionsPageProps = {
   searchParams: Promise<SessionsSearchParams>;
 };
 
-const firstParam = (value: string | string[] | undefined): string =>
-  Array.isArray(value) ? (value[0] ?? "") : (value ?? "");
-
 const SessionsPage = async ({ searchParams }: SessionsPageProps) => {
   await requirePermission("system:manage");
   const raw = await searchParams;
-
-  const parsedPage = Number.parseInt(firstParam(raw.page), 10);
-  const requestedPage =
-    Number.isFinite(parsedPage) && parsedPage >= 1 ? parsedPage : 1;
 
   const now = new Date();
 
@@ -41,8 +35,7 @@ const SessionsPage = async ({ searchParams }: SessionsPageProps) => {
   });
 
   const total = await prisma.session.count();
-  const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
-  const page = Math.min(requestedPage, totalPages);
+  const { page, totalPages } = parseListPage(raw, total, PAGE_SIZE);
 
   const requestHeaders = await headers();
   const current = await auth.api

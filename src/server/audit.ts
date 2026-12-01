@@ -276,6 +276,12 @@ export const AUDIT_ENTITY_OPTIONS = [
   "exam-paper",
   "paper-component",
   "mark",
+  "meeting",
+  "notice",
+  "transfer-certificate",
+  "import-batch",
+  "delegation",
+  "report-card",
 ] as const;
 
 export const AUDIT_USER_ACTION_OPTIONS = [
@@ -315,6 +321,34 @@ export const toSchoolSettingsAuditSnapshot = (
   for (const field of SCHOOL_SETTINGS_AUDIT_FIELDS) {
     if (field in settings) {
       const value = settings[field];
+      out[field] = value instanceof Date ? value.toISOString() : value;
+    }
+  }
+  return out;
+};
+
+export const REPORT_CARD_AUDIT_FIELDS = [
+  "yearId",
+  "studentId",
+  "classId",
+  "sectionId",
+  "examId",
+  "version",
+  "isLatest",
+] as const;
+
+export type ReportCardAuditField = (typeof REPORT_CARD_AUDIT_FIELDS)[number];
+
+export const toReportCardAuditSnapshot = (
+  report: unknown,
+): Record<string, unknown> => {
+  if (!isRecord(report)) {
+    return {};
+  }
+  const out: Record<string, unknown> = {};
+  for (const field of REPORT_CARD_AUDIT_FIELDS) {
+    if (field in report) {
+      const value = report[field];
       out[field] = value instanceof Date ? value.toISOString() : value;
     }
   }

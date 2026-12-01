@@ -1,3 +1,4 @@
+import type { Route } from "next";
 import { createAccessControl } from "better-auth/plugins/access";
 
 // Mirrors the Admin plugin built in resource actions so admin operations stay
@@ -24,6 +25,7 @@ const statement = {
   academic: [
     "view",
     "view-reports",
+    "finalize-reports",
     "manage-curriculum",
     "manage-exams",
     "manage-promotions",
@@ -93,17 +95,18 @@ const ROLE_STATEMENTS: Record<RoleKey, RoleStatement> = {
       "manage-exams",
       "manage-promotions",
       "finalize-exams",
+      "finalize-reports",
       "manage-assignments",
-      "manage-attendance",
       "manage-discipline",
       "manage-timetable",
     ],
     fees: ["view"],
   },
   // Deputy academic head. Delegated ops only: attendance oversight,
-  // discipline, and timetable, plus viewing academic reports. Explicitly
-  // denied curriculum, exams, assignments, promotions, board exam
-  // finalization, and system health by omission.
+  // discipline, timetable, promotion staging, plus viewing academic reports.
+  // Explicitly denied curriculum, exams, assignments, board exam
+  // finalization, and system health by omission. Promotion approval stays
+  // with the principal.
   vice_principal: {
     user: ["list", "get", "update"],
     session: ["list"],
@@ -113,6 +116,7 @@ const ROLE_STATEMENTS: Record<RoleKey, RoleStatement> = {
       "manage-attendance",
       "manage-discipline",
       "manage-timetable",
+      "manage-promotions",
     ],
     fees: ["view"],
   },
@@ -194,7 +198,7 @@ export const roleDescriptions: Record<RoleName, string> = {
   owner: "Read-only view across the school",
   administrator: "Users, roles, and school configuration",
   principal: "Curriculum, exams, and academic leadership",
-  vice_principal: "Attendance, discipline, and timetable",
+  vice_principal: "Attendance, promotions staging, discipline, and timetable",
   teacher: "Teaching and classwork",
   student: "Learning and assignments",
   parent: "Child progress and updates",
@@ -308,8 +312,8 @@ export const firstRoleName = (stored: string | null | undefined): RoleName =>
 
 export const roleUrlSlug = (role: RoleName): string => roleUrlSlugs[role];
 
-export const resolveRolePath = (role: string | null | undefined): string =>
-  `/dashboard/${roleUrlSlugs[firstRoleName(role)]}`;
+export const resolveRolePath = (role: string | null | undefined): Route =>
+  `/dashboard/${roleUrlSlugs[firstRoleName(role)]}` as Route;
 
 // Twelve approval action names for the academic engine. Executors are filled
 // per slice. Keep this list as the single source of truth.
@@ -376,6 +380,7 @@ export const can = (
 
 export const permissionLabels: Record<Permission, string> = {
   "academic:finalize-exams": "finalize exams",
+  "academic:finalize-reports": "finalize reports",
   "academic:manage-assignments": "manage assignments",
   "academic:manage-attendance": "manage attendance",
   "academic:manage-curriculum": "manage curriculum",
@@ -427,5 +432,3 @@ export const permissionHelp = (permission: string): string => {
   const label = permission.replace(/[_:]/g, " ");
   return `You need ${label} access to do this. Ask an administrator for access.`;
 };
-
-export const hasPermission = can;

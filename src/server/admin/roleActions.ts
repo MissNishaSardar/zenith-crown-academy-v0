@@ -4,6 +4,7 @@ import { headers } from "next/headers";
 
 import { auth } from "@/lib/auth";
 import {
+  APPROVAL_ACTIONS,
   can,
   findIncompatibleRoleCombo,
   parseRoleNames,
@@ -309,6 +310,7 @@ export const createApprovalRequest = async (args: {
   action: ApprovalActionName;
   payload?: Record<string, unknown>;
   requestedBy: string;
+  meetingId?: string | null;
 }): Promise<string> => {
   const session = await requireSession();
   if (args.requestedBy !== session.user.id) {
@@ -318,6 +320,7 @@ export const createApprovalRequest = async (args: {
   const allowed =
     active !== null &&
     (can(active, "academic:manage-curriculum") ||
+      can(active, "academic:manage-promotions") ||
       active === "office_staff" ||
       can(active, "system:manage"));
   if (!allowed) {
@@ -358,9 +361,19 @@ export const createApprovalRequest = async (args: {
       safePayload[key] = value;
     }
   }
+  const meetingId = args.meetingId?.trim() || null;
+  if (meetingId) {
+    const meeting = await prisma.meeting.findUnique({
+      where: { id: meetingId },
+    });
+    if (!meeting) {
+      throw new ForbiddenError("approval-request");
+    }
+  }
   const row = await prisma.approvalRequest.create({
     data: {
       action: args.action,
+      meetingId,
       payload: safePayload,
       requestedBy: args.requestedBy,
       status: "PENDING",
@@ -369,7 +382,11 @@ export const createApprovalRequest = async (args: {
   await logAudit({
     action: "approval-request",
     actor: { id: args.requestedBy },
-    after: { action: args.action, status: "PENDING" },
+    after: {
+      action: args.action,
+      meetingId,
+      status: "PENDING",
+    },
     before: null,
     entity: "approval",
     entityId: row.id,
@@ -403,6 +420,49 @@ export const decideApproval = async (args: {
       entityId: approval.id,
     });
     return { kind: "DENY", reason: "You cannot approve your own request." };
+  }
+  if (!isApprovalActionSafe(approval.action)) {
+    return { kind: "DENY", reason: "Unknown approval action." };
+  }
+  const { active } = await getFreshRoleContext(session.user.id);
+  const required =
+    APPROVAL_MANAGE_PERMISSION[approval.action] ?? "academic:manage-curriculum";
+  const canDecideDirect = active !== null && can(active, required);
+  let canDecideDelegate = false;
+  if (!canDecideDirect) {
+    const delegations = await prisma.delegation.findMany({
+      where: { toId: session.user.id },
+    });
+    const nowCover = new Date();
+    canDecideDelegate = delegations.some(
+      (row) =>
+        (row.scope === approval.action || row.scope === "*") &&
+        row.startAt <= nowCover &&
+        row.endAt >= nowCover,
+    );
+  }
+  if (!canDecideDirect && !canDecideDelegate) {
+    await logAudit({
+      action: "permission-deny",
+      actor: {
+        email: session.user.email,
+        id: session.user.id,
+        role: session.user.role,
+      },
+      after: {
+        active: active ?? null,
+        blocked: true,
+        permission: required,
+        reason: `${approval.action}-decide-denied`,
+      },
+      before: null,
+      entity: "approval",
+      entityId: approval.id,
+    });
+    return {
+      kind: "DENY",
+      reason: "You do not have permission to decide this request.",
+    };
   }
   const now = new Date();
   const ageDays = (now.getTime() - approval.createdAt.getTime()) / 86400000;
@@ -470,12 +530,33 @@ export const applyApproval = async (
   if (actorId !== session.user.id) {
     throw new ForbiddenError("approval-apply");
   }
+  const approval = await prisma.approvalRequest.findUnique({
+    where: { id: approvalId },
+  });
+  if (!approval || approval.status !== "APPROVED") {
+    throw new Error("Only approved requests can be applied.");
+  }
+  if (!isApprovalActionSafe(approval.action)) {
+    throw new Error(`Unknown approval action ${approval.action}.`);
+  }
   const { active } = await getFreshRoleContext(session.user.id);
-  if (
-    !active ||
-    (!can(active, "academic:manage-curriculum") &&
-      !can(active, "system:manage"))
-  ) {
+  const required =
+    APPROVAL_MANAGE_PERMISSION[approval.action] ?? "academic:manage-curriculum";
+  const canApplyDirect = active !== null && can(active, required);
+  let canApplyDelegate = false;
+  if (!canApplyDirect) {
+    const now = new Date();
+    const delegations = await prisma.delegation.findMany({
+      where: { toId: session.user.id },
+    });
+    canApplyDelegate = delegations.some(
+      (row) =>
+        (row.scope === approval.action || row.scope === "*") &&
+        row.startAt <= now &&
+        row.endAt >= now,
+    );
+  }
+  if (!canApplyDirect && !canApplyDelegate) {
     await logAudit({
       action: "permission-deny",
       actor: {
@@ -483,18 +564,16 @@ export const applyApproval = async (
         id: session.user.id,
         role: session.user.role,
       },
-      after: { blocked: true, reason: "approval-apply-denied" },
+      after: {
+        blocked: true,
+        permission: required,
+        reason: "approval-apply-denied",
+      },
       before: null,
       entity: "approval",
       entityId: approvalId,
     });
-    throw new ForbiddenError("academic:manage-curriculum");
-  }
-  const approval = await prisma.approvalRequest.findUnique({
-    where: { id: approvalId },
-  });
-  if (!approval || approval.status !== "APPROVED") {
-    throw new Error("Only approved requests can be applied.");
+    throw new ForbiddenError(required);
   }
   const executor = approvalExecutors[approval.action as ApprovalActionName];
   if (!executor) {
@@ -533,6 +612,184 @@ export const applyApproval = async (
     });
     throw error;
   }
+};
+
+// Per-action write permission for the twelve-type engine. Views stay union
+// through can, writes go through the active role plus delegation cover.
+export const APPROVAL_MANAGE_PERMISSION = {
+  admission: "academic:manage-curriculum",
+  attendance_backdate_reopen: "academic:manage-attendance",
+  attendance_floor_exception: "academic:manage-attendance",
+  curriculum_locked_edit: "academic:manage-curriculum",
+  fee_concession: "fees:manage",
+  hire: "system:manage",
+  marks_reopen: "academic:manage-exams",
+  marks_submit: "academic:manage-exams",
+  promotion_apply: "academic:manage-promotions",
+  timetable_change: "academic:manage-timetable",
+  transfer: "academic:manage-curriculum",
+  withdrawal: "academic:manage-curriculum",
+} as const;
+
+export const requireApproverFor = async (action: ApprovalActionName) => {
+  const session = await requireSession();
+  const { active } = await getFreshRoleContext(session.user.id);
+  const permission =
+    APPROVAL_MANAGE_PERMISSION[action] ?? "academic:manage-curriculum";
+  if (active && can(active, permission)) {
+    return { active, session };
+  }
+  const now = new Date();
+  const delegations = await prisma.delegation.findMany({
+    where: { toId: session.user.id },
+  });
+  const covering = delegations.find(
+    (row) =>
+      (row.scope === action || row.scope === "*") &&
+      row.startAt <= now &&
+      row.endAt >= now,
+  );
+  if (covering) {
+    await logAudit({
+      action: "approval-delegate",
+      actor: {
+        email: session.user.email,
+        id: session.user.id,
+        role: session.user.role,
+      },
+      after: {
+        action,
+        delegationId: covering.id,
+        scope: covering.scope,
+      },
+      before: null,
+      entity: "approval",
+      entityId: null,
+    });
+    return { active, session };
+  }
+  await logAudit({
+    action: "permission-deny",
+    actor: {
+      email: session.user.email,
+      id: session.user.id,
+      role: session.user.role,
+    },
+    after: {
+      active: active ?? null,
+      blocked: true,
+      permission,
+      reason: `${action}-approve-denied`,
+    },
+    before: null,
+    entity: "approval",
+    entityId: null,
+  });
+  throw new ForbiddenError(permission);
+};
+
+export const resubmitApproval = async (input: { id: string }) => {
+  const session = await requireSession();
+  const { active } = await getFreshRoleContext(session.user.id);
+  const allowed =
+    active !== null &&
+    (can(active, "academic:manage-curriculum") ||
+      can(active, "academic:manage-promotions") ||
+      active === "office_staff" ||
+      can(active, "system:manage"));
+  if (!allowed) {
+    await logAudit({
+      action: "permission-deny",
+      actor: {
+        email: session.user.email,
+        id: session.user.id,
+        role: session.user.role,
+      },
+      after: {
+        active: active ?? null,
+        blocked: true,
+        reason: "approval-resubmit-denied",
+      },
+      before: null,
+      entity: "approval",
+      entityId: input.id,
+    });
+    throw new ForbiddenError("academic:manage-curriculum");
+  }
+  const source = await prisma.approvalRequest.findUnique({
+    where: { id: input.id },
+  });
+  if (!source) {
+    return {
+      errors: { root: "This request no longer exists." },
+      ok: false as const,
+    };
+  }
+  if (
+    source.status !== "REJECTED" &&
+    source.status !== "FAILED" &&
+    source.status !== "EXPIRED"
+  ) {
+    return {
+      errors: { root: "Only rejected, failed, or expired requests resubmit." },
+      ok: false as const,
+    };
+  }
+  if (!isApprovalActionSafe(source.action)) {
+    return { errors: { root: "Unknown approval action." }, ok: false as const };
+  }
+  if (source.action === "promotion_apply") {
+    return {
+      errors: {
+        root: "Re-edit the promotion run to reset it to STAGED, then request approval from the run.",
+      },
+      ok: false as const,
+    };
+  }
+  const row = await prisma.approvalRequest.create({
+    data: {
+      action: source.action,
+      meetingId: source.meetingId,
+      payload: (source.payload ?? {}) as never,
+      requestedBy: session.user.id,
+      status: "PENDING",
+    },
+  });
+  await logAudit({
+    action: "approval-resubmit",
+    actor: { id: session.user.id },
+    after: { action: source.action, status: "PENDING" },
+    before: { action: source.action, status: source.status },
+    entity: "approval",
+    entityId: row.id,
+  });
+  return { approvalId: row.id, ok: true as const };
+};
+
+const isApprovalActionSafe = (value: string): value is ApprovalActionName =>
+  (APPROVAL_ACTIONS as readonly string[]).includes(value);
+
+export const expireOldApprovals = async (actorId: string) => {
+  const cutoff = new Date(Date.now() - 30 * 86400000);
+  const stale = await prisma.approvalRequest.findMany({
+    select: { action: true, createdAt: true, id: true },
+    where: { createdAt: { lt: cutoff }, status: "PENDING" },
+  });
+  for (const row of stale) {
+    await prisma.approvalRequest.update({
+      data: { status: "EXPIRED" },
+      where: { id: row.id },
+    });
+    await logAudit({
+      action: "approval-expire",
+      actor: { id: actorId },
+      after: { action: row.action, status: "EXPIRED" },
+      before: { action: row.action, status: "PENDING" },
+      entity: "approval",
+      entityId: row.id,
+    });
+  }
+  return { expired: stale.length };
 };
 
 // Single CURRENT year guard. A1 and H0 reuse this so clone and promotion

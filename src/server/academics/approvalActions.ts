@@ -8,7 +8,7 @@ import {
   type approvalDecisionType,
 } from "@/lib/zodSchema";
 import { logAudit } from "@/server/audit";
-import { decideApproval } from "@/server/admin/roleActions";
+import { decideApproval, requireApproverFor } from "@/server/admin/roleActions";
 import {
   provisionParentInvite,
   provisionStudentLogin,
@@ -98,60 +98,7 @@ const toRedactedAdmissionPayload = (payload: unknown) => {
   };
 };
 
-const requireAdmissionApprover = async () => {
-  const session = await requireSession();
-  const { active } = await getFreshRoleContext(session.user.id);
-  if (active && can(active, "academic:manage-curriculum")) {
-    return { active, session };
-  }
-  const now = new Date();
-  const delegations = await prisma.delegation.findMany({
-    where: { toId: session.user.id },
-  });
-  const covering = delegations.find(
-    (row) =>
-      (row.scope === "admission" || row.scope === "*") &&
-      row.startAt <= now &&
-      row.endAt >= now,
-  );
-  if (covering) {
-    await logAudit({
-      action: "approval-delegate",
-      actor: {
-        email: session.user.email,
-        id: session.user.id,
-        role: session.user.role,
-      },
-      after: {
-        action: "admission",
-        delegationId: covering.id,
-        scope: covering.scope,
-      },
-      before: null,
-      entity: "approval",
-      entityId: null,
-    });
-    return { active, session };
-  }
-  await logAudit({
-    action: "permission-deny",
-    actor: {
-      email: session.user.email,
-      id: session.user.id,
-      role: session.user.role,
-    },
-    after: {
-      active: active ?? null,
-      blocked: true,
-      permission: "academic:manage-curriculum",
-      reason: "admission-approve-denied",
-    },
-    before: null,
-    entity: "approval",
-    entityId: null,
-  });
-  throw new ForbiddenError("academic:manage-curriculum");
-};
+const requireAdmissionApprover = async () => requireApproverFor("admission");
 
 const executeAdmissionCore = async (approvalId: string, actorId: string) => {
   const approval = await prisma.approvalRequest.findUnique({
@@ -478,4 +425,25 @@ export const applyAdmissionApproval = async (input: {
     });
     return { errors: { root: message }, ok: false };
   }
+};
+
+export const executeAdmissionApply = async (
+  approvalId: string,
+  actorId: string,
+): Promise<void> => {
+  const session = await requireSession();
+  if (actorId !== session.user.id) {
+    throw new ForbiddenError("approval-apply");
+  }
+  await requireAdmissionApprover();
+  const approval = await prisma.approvalRequest.findUnique({
+    where: { id: approvalId },
+  });
+  if (!approval || approval.action !== "admission") {
+    throw new Error("This admission request no longer exists.");
+  }
+  if (approval.status !== "APPROVED") {
+    throw new Error("Only approved requests can be applied.");
+  }
+  await executeAdmissionCore(approval.id, actorId);
 };

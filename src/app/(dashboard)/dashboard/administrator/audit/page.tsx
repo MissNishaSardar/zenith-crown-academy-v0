@@ -14,6 +14,7 @@ import {
 import { requirePermission } from "@/server/guards";
 
 import type { Prisma } from "@generated/prisma/client";
+import { firstParam, parseListPage } from "@/lib/search-params";
 
 export const metadata: Metadata = {
   title: "Audit log",
@@ -35,9 +36,6 @@ type AuditPageProps = {
   searchParams: Promise<AuditSearchParams>;
 };
 
-const firstParam = (value: string | string[] | undefined): string =>
-  Array.isArray(value) ? (value[0] ?? "") : (value ?? "");
-
 const AuditPage = async ({ searchParams }: AuditPageProps) => {
   await requirePermission("system:manage");
   const raw = await searchParams;
@@ -53,9 +51,6 @@ const AuditPage = async ({ searchParams }: AuditPageProps) => {
     : (AUDIT_ALL_ACTION_OPTIONS as readonly string[]).includes(actionParam) ?
       actionParam
     : "all";
-  const parsedPage = Number.parseInt(firstParam(raw.page), 10);
-  const requestedPage =
-    Number.isFinite(parsedPage) && parsedPage >= 1 ? parsedPage : 1;
 
   const where: Prisma.AuditLogWhereInput = {};
   if (entity !== "all") {
@@ -66,8 +61,7 @@ const AuditPage = async ({ searchParams }: AuditPageProps) => {
   }
 
   const total = await prisma.auditLog.count({ where });
-  const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
-  const page = Math.min(requestedPage, totalPages);
+  const { page, totalPages } = parseListPage(raw, total, PAGE_SIZE);
 
   const entries = await prisma.auditLog.findMany({
     where,

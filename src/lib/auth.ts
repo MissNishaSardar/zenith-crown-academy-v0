@@ -9,6 +9,22 @@ import { serverEnv } from "./env/serverEnv";
 
 export const auth = betterAuth({
   baseURL: serverEnv.BETTER_AUTH_URL,
+  trustedOrigins: (() => {
+    const extra =
+      serverEnv.BETTER_AUTH_TRUSTED_ORIGINS?.split(",")
+        .map((origin) => origin.trim())
+        .filter(Boolean) ?? [];
+    return extra.length > 0 ? extra : [serverEnv.BETTER_AUTH_URL];
+  })(),
+  rateLimit: {
+    enabled: true,
+    window: 60,
+    max: 100,
+    customRules: {
+      "/sign-in/email": { window: 60, max: 5 },
+      "/sign-up/email": { window: 60, max: 3 },
+    },
+  },
   advanced: {
     ipAddress: {
       // Prefer the proxy header when present, fall back to the standard
@@ -20,20 +36,28 @@ export const auth = betterAuth({
   database: prismaAdapter(prisma, {
     provider: "sqlite",
   }),
+  user: {
+    additionalFields: {
+      activeRole: { type: "string", required: false },
+    },
+  },
   session: {
     expiresIn: 60 * 60 * 24 * 7,
     updateAge: 60 * 60 * 24,
   },
   emailAndPassword: {
     enabled: true,
+    disableSignUp: true,
     minPasswordLength: 8,
+    maxPasswordLength: 128,
+    resetPasswordTokenExpiresIn: 60 * 30,
     revokeSessionsOnPasswordReset: true,
-    sendResetPassword: async ({ user, url }) => {
-      // Stub until a real mail service is added. The link is logged
-      // in non-production only so the forgot flow can be verified end to end.
-      void user;
-      if (process.env.NODE_ENV !== "production") {
-        console.info(`Password reset link (stub): ${url}`);
+    sendResetPassword: async () => {
+      // No mail service is configured yet. Fail loudly in production
+      // so password recovery is not silently broken. Admins can use
+      // the administrator set password action until mail is added.
+      if (process.env.NODE_ENV === "production") {
+        throw new Error("Password reset email is not configured.");
       }
     },
   },
