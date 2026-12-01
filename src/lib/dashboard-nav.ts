@@ -2,6 +2,7 @@ import type { LucideIcon } from "lucide-react";
 import {
   Activity,
   Backpack,
+  Bell,
   BookOpen,
   Briefcase,
   Calculator,
@@ -28,6 +29,7 @@ import {
   Settings,
   ShieldAlert,
   ShieldCheck,
+  TrendingUp,
   UserPlus,
   Users,
 } from "lucide-react";
@@ -45,7 +47,7 @@ import {
 } from "@/lib/auth/permissions";
 
 export type DashboardLink = {
-  href: string;
+  href: Route;
   icon: LucideIcon;
   label: string;
   requiredPermission?: Permission;
@@ -54,7 +56,7 @@ export type DashboardLink = {
 
 export type DashboardGroup = {
   children: DashboardLink[];
-  href: string;
+  href: Route;
   icon: LucideIcon;
   label: string;
 };
@@ -72,182 +74,222 @@ export type AcademicsSubgroup = {
 // only office staff and principal participate. Every other academics list
 // requires its manage permission, so direct URLs redirect and the sidebar
 // never shows an ineligible list.
-export const ACADEMICS_BASE = "/dashboard/academics";
+export const ACADEMICS_BASE: Route = "/dashboard/academics";
 
-export const ACADEMICS_OVERVIEW_HREF = ACADEMICS_BASE;
+export const ACADEMICS_OVERVIEW_HREF: Route = ACADEMICS_BASE;
 
 export const ACADEMICS_LABEL = "Academics";
 
-export const ACADEMICS_LEAVE_HREF = `${ACADEMICS_BASE}/leave`;
+export const ACADEMICS_LEAVE_HREF: Route = `${ACADEMICS_BASE}/leave` as Route;
 
-export const ACADEMICS_APPROVALS_HREF = `${ACADEMICS_BASE}/approvals`;
+export const ACADEMICS_APPROVALS_HREF: Route =
+  `${ACADEMICS_BASE}/approvals` as Route;
 
-// String cast bypasses typedRoutes checking, so every slug above must match
+// TypedRoutes checking applies to every href below, so every slug must match
 // a real route directory under app/(dashboard)/dashboard. A renamed folder
-// fails at runtime (404), not at typecheck.
-export const dashboardRoute = (href: string): Route => href as Route;
+// fails at typecheck, not only at runtime (404).
+export const dashboardRoute = (href: Route): Route => href;
 
 const academicsLinks: DashboardLink[] = [
   {
-    href: `${ACADEMICS_BASE}`,
+    href: ACADEMICS_BASE,
     icon: Info,
     label: "Academic details",
     requiredPermission: "academic:view",
   },
   {
-    href: `${ACADEMICS_BASE}/years`,
+    href: `${ACADEMICS_BASE}/years` as Route,
     icon: CalendarDays,
     label: "Academic years",
     requiredPermission: "academic:manage-curriculum",
   },
   {
-    href: `${ACADEMICS_BASE}/classes`,
+    href: `${ACADEMICS_BASE}/classes` as Route,
     icon: Layers,
     label: "Classes",
     requiredPermission: "academic:view",
   },
   {
-    href: `${ACADEMICS_BASE}/sections`,
+    href: `${ACADEMICS_BASE}/sections` as Route,
     icon: LayoutGrid,
     label: "Sections",
     requiredPermission: "academic:view",
   },
   {
-    href: `${ACADEMICS_BASE}/subjects`,
+    href: `${ACADEMICS_BASE}/subjects` as Route,
     icon: BookOpen,
     label: "Subjects",
     requiredPermission: "academic:manage-curriculum",
   },
   {
-    href: `${ACADEMICS_BASE}/streams`,
+    href: `${ACADEMICS_BASE}/streams` as Route,
     icon: GitBranch,
     label: "Streams",
     requiredPermission: "academic:manage-curriculum",
   },
   {
-    href: `${ACADEMICS_BASE}/calendar`,
+    href: `${ACADEMICS_BASE}/calendar` as Route,
     icon: CalendarDays,
     label: "Calendar",
     requiredPermission: "academic:view",
   },
   {
-    href: `${ACADEMICS_BASE}/admissions`,
+    href: `${ACADEMICS_BASE}/admissions` as Route,
     icon: UserPlus,
     label: "Admissions",
     requiredPermission: "academic:manage-curriculum",
   },
   {
-    href: `${ACADEMICS_BASE}/enrollments`,
+    href: `${ACADEMICS_BASE}/enrollments` as Route,
     icon: ClipboardList,
     label: "Enrollments",
     requiredPermission: "academic:manage-curriculum",
   },
   {
-    href: `${ACADEMICS_BASE}/teaching`,
+    href: `${ACADEMICS_BASE}/transfer-certificates` as Route,
+    icon: ScrollText,
+    label: "Transfer certificates",
+    requiredPermission: "academic:manage-curriculum",
+  },
+  {
+    href: `${ACADEMICS_BASE}/teaching` as Route,
     icon: Presentation,
     label: "Teaching",
     requiredPermission: "academic:view",
   },
   {
-    href: `${ACADEMICS_BASE}/attendance`,
+    href: `${ACADEMICS_BASE}/attendance` as Route,
     icon: CalendarCheck,
     label: "Attendance",
     requiredPermission: "academic:manage-attendance",
   },
   {
-    href: `${ACADEMICS_BASE}/timetable`,
+    href: `${ACADEMICS_BASE}/timetable` as Route,
     icon: Clock,
     label: "Timetable",
     requiredPermission: "academic:manage-timetable",
   },
   {
-    href: `${ACADEMICS_BASE}/substitutions`,
+    href: `${ACADEMICS_BASE}/substitutions` as Route,
     icon: Repeat,
     label: "Substitutions",
     requiredPermission: "academic:manage-timetable",
   },
   {
-    href: `${ACADEMICS_BASE}/discipline`,
+    href: `${ACADEMICS_BASE}/discipline` as Route,
     icon: ShieldAlert,
     label: "Discipline",
     requiredPermission: "academic:manage-discipline",
   },
   {
-    href: `${ACADEMICS_BASE}/assignments`,
+    href: `${ACADEMICS_BASE}/assignments` as Route,
     icon: FileText,
     label: "Assignments",
     requiredPermission: "academic:manage-assignments",
   },
   {
-    href: `${ACADEMICS_BASE}/curriculum`,
+    href: `${ACADEMICS_BASE}/curriculum` as Route,
     icon: Library,
     label: "Curriculum",
     requiredPermission: "academic:view",
   },
   {
-    href: `${ACADEMICS_BASE}/exams`,
+    href: `${ACADEMICS_BASE}/exams` as Route,
     icon: ClipboardCheck,
     label: "Exams",
     requiredPermission: "academic:manage-exams",
   },
   {
-    href: `${ACADEMICS_BASE}/marks`,
+    href: `${ACADEMICS_BASE}/marks` as Route,
     icon: GraduationCap,
     label: "Marks",
     requiredPermission: "academic:manage-exams",
   },
   {
-    href: `${ACADEMICS_BASE}/leave`,
+    href: `${ACADEMICS_BASE}/promotions` as Route,
+    icon: TrendingUp,
+    label: "Promotions",
+    requiredPermission: "academic:view",
+  },
+  {
+    href: `${ACADEMICS_BASE}/reports` as Route,
+    icon: FileText,
+    label: "Reports",
+    requiredPermission: "academic:view-reports",
+  },
+  {
+    href: `${ACADEMICS_BASE}/meetings` as Route,
+    icon: Users,
+    label: "Meetings",
+  },
+  {
+    href: `${ACADEMICS_BASE}/notices` as Route,
+    icon: Bell,
+    label: "Notices",
+  },
+  {
+    href: `${ACADEMICS_BASE}/leave` as Route,
     icon: Inbox,
     label: "Leave",
     requiredRoles: ["office_staff", "principal"],
   },
   {
-    href: `${ACADEMICS_BASE}/approvals`,
+    href: `${ACADEMICS_BASE}/approvals` as Route,
     icon: ClipboardCheck,
     label: "Approvals",
     requiredPermission: "academic:manage-curriculum",
   },
 ];
 
-const subgroupDefs: { hrefs: string[]; label: string }[] = [
+const subgroupDefs: { hrefs: Route[]; label: string }[] = [
   {
     hrefs: [
-      `${ACADEMICS_BASE}`,
-      `${ACADEMICS_BASE}/years`,
-      `${ACADEMICS_BASE}/classes`,
-      `${ACADEMICS_BASE}/sections`,
-      `${ACADEMICS_BASE}/subjects`,
-      `${ACADEMICS_BASE}/streams`,
-      `${ACADEMICS_BASE}/calendar`,
+      ACADEMICS_BASE,
+      `${ACADEMICS_BASE}/years` as Route,
+      `${ACADEMICS_BASE}/classes` as Route,
+      `${ACADEMICS_BASE}/sections` as Route,
+      `${ACADEMICS_BASE}/subjects` as Route,
+      `${ACADEMICS_BASE}/streams` as Route,
+      `${ACADEMICS_BASE}/calendar` as Route,
     ],
     label: "Setup",
   },
   {
     hrefs: [
-      `${ACADEMICS_BASE}/admissions`,
-      `${ACADEMICS_BASE}/enrollments`,
-      `${ACADEMICS_BASE}/attendance`,
-      `${ACADEMICS_BASE}/discipline`,
+      `${ACADEMICS_BASE}/admissions` as Route,
+      `${ACADEMICS_BASE}/enrollments` as Route,
+      `${ACADEMICS_BASE}/transfer-certificates` as Route,
+      `${ACADEMICS_BASE}/attendance` as Route,
+      `${ACADEMICS_BASE}/discipline` as Route,
     ],
     label: "Students",
   },
   {
     hrefs: [
-      `${ACADEMICS_BASE}/teaching`,
-      `${ACADEMICS_BASE}/timetable`,
-      `${ACADEMICS_BASE}/substitutions`,
-      `${ACADEMICS_BASE}/assignments`,
-      `${ACADEMICS_BASE}/curriculum`,
+      `${ACADEMICS_BASE}/teaching` as Route,
+      `${ACADEMICS_BASE}/timetable` as Route,
+      `${ACADEMICS_BASE}/substitutions` as Route,
+      `${ACADEMICS_BASE}/assignments` as Route,
+      `${ACADEMICS_BASE}/curriculum` as Route,
     ],
     label: "Teaching",
   },
   {
-    hrefs: [`${ACADEMICS_BASE}/exams`, `${ACADEMICS_BASE}/marks`],
+    hrefs: [
+      `${ACADEMICS_BASE}/exams` as Route,
+      `${ACADEMICS_BASE}/marks` as Route,
+      `${ACADEMICS_BASE}/promotions` as Route,
+      `${ACADEMICS_BASE}/reports` as Route,
+    ],
     label: "Assessment",
   },
   {
-    hrefs: [`${ACADEMICS_BASE}/leave`, `${ACADEMICS_BASE}/approvals`],
+    hrefs: [
+      `${ACADEMICS_BASE}/meetings` as Route,
+      `${ACADEMICS_BASE}/notices` as Route,
+      `${ACADEMICS_BASE}/leave` as Route,
+      `${ACADEMICS_BASE}/approvals` as Route,
+    ],
     label: "Admin",
   },
 ];
@@ -277,7 +319,7 @@ export const getDashboardLinks = (
       label: "Dashboard",
     },
     ...roles.map((role) => ({
-      href: `/dashboard/${roleUrlSlug(role)}`,
+      href: dashboardRoute(`/dashboard/${roleUrlSlug(role)}` as Route),
       icon: roleIcons[role],
       label:
         role === "administrator" ? "Overview" : `${roleLabels[role]} workspace`,
@@ -372,10 +414,10 @@ export const getAcademicsGroup = (
   label: ACADEMICS_LABEL,
 });
 
-export const isAcademicsHref = (href: string): boolean =>
+export const isAcademicsHref = (href: Route | string): boolean =>
   href === ACADEMICS_BASE || href.startsWith(`${ACADEMICS_BASE}/`);
 
-export const isAcademicsPath = (pathname: string | null): boolean =>
+export const isAcademicsPath = (pathname: Route | string | null): boolean =>
   pathname === ACADEMICS_BASE ||
   (pathname?.startsWith(`${ACADEMICS_BASE}/`) ?? false);
 

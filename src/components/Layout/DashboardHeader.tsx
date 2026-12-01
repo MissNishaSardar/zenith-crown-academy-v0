@@ -4,6 +4,7 @@ import { Menu, PanelLeftClose, PanelLeftOpen } from "lucide-react";
 
 import { Button } from "@/components/shadcnui/button";
 import ProfileMenu from "./ProfileMenu";
+import NoticeBell from "./NoticeBell";
 import ThemeToggleButton from "./ThemeToggleButton";
 import { Breadcrumbs } from "./Breadcrumbs";
 
@@ -13,6 +14,14 @@ type DashboardHeaderProps = {
   userEmail: string;
   userImage: string | null | undefined;
   userName: string;
+  initialNotices?: {
+    body: string;
+    createdAt: string;
+    id: string;
+    title: string;
+    type: string;
+  }[];
+  initialUnreadCount?: number;
   onOpenMobile: () => void;
   onToggle: () => void;
 };
@@ -23,6 +32,8 @@ const DashboardHeader = ({
   userEmail,
   userImage,
   userName,
+  initialNotices = [],
+  initialUnreadCount = 0,
   onOpenMobile,
   onToggle,
 }: DashboardHeaderProps) => (
@@ -54,6 +65,10 @@ const DashboardHeader = ({
         <Breadcrumbs />
       </div>
       <div className="flex shrink-0 items-center gap-1.5 sm:gap-3">
+        <NoticeBell
+          initialNotices={initialNotices}
+          initialUnreadCount={initialUnreadCount}
+        />
         <ThemeToggleButton />
         <ProfileMenu
           storedRole={storedRole}
