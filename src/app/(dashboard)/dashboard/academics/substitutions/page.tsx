@@ -13,6 +13,7 @@ import { getAcademicsTrail } from "@/lib/dashboard-nav";
 import { can } from "@/lib/auth/permissions";
 import prisma from "@/lib/dbClient/prisma";
 import { getFreshRoleContext, requirePermission } from "@/server/guards";
+import { firstParam, parseListPage } from "@/lib/search-params";
 
 export const metadata: Metadata = {
   title: "Substitutions",
@@ -31,9 +32,6 @@ type PageProps = {
   searchParams: Promise<SearchParams>;
 };
 
-const firstParam = (value: string | string[] | undefined): string =>
-  Array.isArray(value) ? (value[0] ?? "") : (value ?? "");
-
 const statusOptions = ["PENDING", "APPROVED", "REJECTED", "APPLIED"] as const;
 
 const SubstitutionsPage = async ({ searchParams }: PageProps) => {
@@ -49,9 +47,6 @@ const SubstitutionsPage = async ({ searchParams }: PageProps) => {
     (statusOptions as readonly string[]).includes(statusParam) ?
       statusParam
     : "all";
-  const parsedPage = Number.parseInt(firstParam(raw.page), 10);
-  const requestedPage =
-    Number.isFinite(parsedPage) && parsedPage >= 1 ? parsedPage : 1;
   const sortParam = firstParam(raw.sort);
   const sort = sortParam === "status" ? "status" : "date";
   const dir = firstParam(raw.dir) === "asc" ? "asc" : "desc";
@@ -61,8 +56,7 @@ const SubstitutionsPage = async ({ searchParams }: PageProps) => {
       {}
     : { status: status as (typeof statusOptions)[number] };
   const total = await prisma.substitution.count({ where });
-  const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
-  const page = Math.min(requestedPage, totalPages);
+  const { page, totalPages } = parseListPage(raw, total, PAGE_SIZE);
 
   const covers = await prisma.substitution.findMany({
     include: {

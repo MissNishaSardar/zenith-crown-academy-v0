@@ -14,6 +14,7 @@ import prisma from "@/lib/dbClient/prisma";
 import { resolveCurrentYear } from "@/lib/academicYear";
 import { parseRoleNames } from "@/lib/auth/permissions";
 import { requirePermission } from "@/server/guards";
+import { firstParam } from "@/lib/search-params";
 
 export const metadata: Metadata = {
   title: "Timetable",
@@ -28,9 +29,6 @@ type SearchParams = {
 type PageProps = {
   searchParams: Promise<SearchParams>;
 };
-
-const firstParam = (value: string | string[] | undefined): string =>
-  Array.isArray(value) ? (value[0] ?? "") : (value ?? "");
 
 const TimetablePage = async ({ searchParams }: PageProps) => {
   await requirePermission("academic:manage-timetable");

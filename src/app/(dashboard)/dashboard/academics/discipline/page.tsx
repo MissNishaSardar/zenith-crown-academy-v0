@@ -14,6 +14,7 @@ import prisma from "@/lib/dbClient/prisma";
 import { resolveCurrentYear } from "@/lib/academicYear";
 import { getFreshRoleContext } from "@/server/guards";
 import { requirePermission } from "@/server/guards";
+import { firstParam, parseListPage } from "@/lib/search-params";
 
 export const metadata: Metadata = {
   title: "Discipline",
@@ -33,9 +34,6 @@ type SearchParams = {
 type PageProps = {
   searchParams: Promise<SearchParams>;
 };
-
-const firstParam = (value: string | string[] | undefined): string =>
-  Array.isArray(value) ? (value[0] ?? "") : (value ?? "");
 
 const categoryOptions = [
   "LATE",
@@ -76,9 +74,6 @@ const DisciplinePage = async ({ searchParams }: PageProps) => {
   const statusParam = firstParam(raw.status);
   const status =
     statusParam === "OPEN" || statusParam === "CLOSED" ? statusParam : "all";
-  const parsedPage = Number.parseInt(firstParam(raw.page), 10);
-  const requestedPage =
-    Number.isFinite(parsedPage) && parsedPage >= 1 ? parsedPage : 1;
 
   const where: { AND?: object[] } = {};
   const clauses: object[] = [];
@@ -114,8 +109,7 @@ const DisciplinePage = async ({ searchParams }: PageProps) => {
   if (clauses.length > 0) where.AND = clauses;
 
   const total = await prisma.disciplineIncident.count({ where });
-  const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
-  const page = Math.min(requestedPage, totalPages);
+  const { page, totalPages } = parseListPage(raw, total, PAGE_SIZE);
   const sortParam = firstParam(raw.sort);
   const sort = sortParam === "status" ? "status" : "date";
   const dir = firstParam(raw.dir) === "asc" ? "asc" : "desc";

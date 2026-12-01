@@ -49,6 +49,7 @@ export type AttendanceGridRow = {
 };
 
 type AttendanceGridProps = {
+  canWrite: boolean;
   classId: string;
   date: string;
   defaultWarning?: string | null | undefined;
@@ -146,6 +147,7 @@ const toDayDiff = (target: string): number => {
 };
 
 const AttendanceGrid = ({
+  canWrite,
   classId,
   date,
   defaultWarning,
@@ -354,7 +356,7 @@ const AttendanceGrid = ({
           </AlertDescription>
         </Alert>
       : null}
-      {isBackdate ?
+      {canWrite && isBackdate ?
         <Card>
           <CardContent className="flex-col gap-3">
             <p className="text-sm font-medium">
@@ -384,11 +386,11 @@ const AttendanceGrid = ({
                 )}
               />
               {backdateErrors.root ?
-                <p
-                  role="alert"
-                  className="bg-destructive/10 text-destructive rounded-lg px-3.5 py-2.5 text-[13.5px] leading-relaxed">
-                  {backdateErrors.root.message}
-                </p>
+                <Alert variant="destructive">
+                  <AlertDescription>
+                    {backdateErrors.root.message}
+                  </AlertDescription>
+                </Alert>
               : null}
               {backdateMessage ?
                 <p className="text-muted-foreground text-sm">
@@ -426,13 +428,15 @@ const AttendanceGrid = ({
             className="w-fit whitespace-nowrap">
             {date}
           </Badge>
-          <Button
-            onClick={markAllPresent}
-            type="button"
-            variant="outline"
-            size="sm">
-            Mark all present
-          </Button>
+          {canWrite ?
+            <Button
+              onClick={markAllPresent}
+              type="button"
+              variant="outline"
+              size="sm">
+              Mark all present
+            </Button>
+          : null}
         </CardContent>
       </Card>
       <form
@@ -464,50 +468,60 @@ const AttendanceGrid = ({
                       </TableCell>
                       <TableCell>{meta?.studentName ?? ""}</TableCell>
                       <TableCell>
-                        <Controller
-                          name={`rows.${index}.status`}
-                          control={control}
-                          render={({ field: statusField, fieldState }) => (
-                            <Field data-invalid={fieldState.invalid}>
-                              <NativeSelect
-                                id={`attendance-status-${meta?.studentId ?? index}`}
-                                value={statusField.value}
-                                onChange={statusField.onChange}
-                                onBlur={statusField.onBlur}
-                                aria-invalid={fieldState.invalid}>
-                                <NativeSelectOption value="">
-                                  Pick status
-                                </NativeSelectOption>
-                                {statusOptions.map((option) => (
-                                  <NativeSelectOption
-                                    key={option}
-                                    value={option}>
-                                    {option}
+                        {canWrite ?
+                          <Controller
+                            name={`rows.${index}.status`}
+                            control={control}
+                            render={({ field: statusField, fieldState }) => (
+                              <Field data-invalid={fieldState.invalid}>
+                                <NativeSelect
+                                  id={`attendance-status-${meta?.studentId ?? index}`}
+                                  value={statusField.value}
+                                  onChange={statusField.onChange}
+                                  onBlur={statusField.onBlur}
+                                  aria-invalid={fieldState.invalid}>
+                                  <NativeSelectOption value="">
+                                    Pick status
                                   </NativeSelectOption>
-                                ))}
-                              </NativeSelect>
-                              <FieldError errors={[fieldState.error]} />
-                            </Field>
-                          )}
-                        />
+                                  {statusOptions.map((option) => (
+                                    <NativeSelectOption
+                                      key={option}
+                                      value={option}>
+                                      {option}
+                                    </NativeSelectOption>
+                                  ))}
+                                </NativeSelect>
+                                <FieldError errors={[fieldState.error]} />
+                              </Field>
+                            )}
+                          />
+                        : <span className="text-sm">
+                            {meta?.status || "Not marked"}
+                          </span>
+                        }
                       </TableCell>
                       <TableCell>
-                        <Controller
-                          name={`rows.${index}.note`}
-                          control={control}
-                          render={({ field: noteField, fieldState }) => (
-                            <Field data-invalid={fieldState.invalid}>
-                              <Input
-                                {...noteField}
-                                id={`attendance-note-${meta?.studentId ?? index}`}
-                                autoComplete="off"
-                                placeholder="Required when excused"
-                                aria-invalid={fieldState.invalid}
-                              />
-                              <FieldError errors={[fieldState.error]} />
-                            </Field>
-                          )}
-                        />
+                        {canWrite ?
+                          <Controller
+                            name={`rows.${index}.note`}
+                            control={control}
+                            render={({ field: noteField, fieldState }) => (
+                              <Field data-invalid={fieldState.invalid}>
+                                <Input
+                                  {...noteField}
+                                  id={`attendance-note-${meta?.studentId ?? index}`}
+                                  autoComplete="off"
+                                  placeholder="Required when excused"
+                                  aria-invalid={fieldState.invalid}
+                                />
+                                <FieldError errors={[fieldState.error]} />
+                              </Field>
+                            )}
+                          />
+                        : <span className="text-muted-foreground text-sm">
+                            {meta?.note || "—"}
+                          </span>
+                        }
                       </TableCell>
                     </TableRow>
                   );
@@ -517,191 +531,191 @@ const AttendanceGrid = ({
           </Table>
         </div>
         {errors.root ?
-          <p
-            role="alert"
-            className="bg-destructive/10 text-destructive mt-4 rounded-lg px-3.5 py-2.5 text-[13.5px] leading-relaxed">
-            {errors.root.message}
-          </p>
+          <Alert variant="destructive">
+            <AlertDescription>{errors.root.message}</AlertDescription>
+          </Alert>
         : null}
         {rootError ?
-          <p
-            role="alert"
-            className="bg-destructive/10 text-destructive mt-4 rounded-lg px-3.5 py-2.5 text-[13.5px] leading-relaxed">
-            {rootError}
-          </p>
+          <Alert variant="destructive">
+            <AlertDescription>{rootError}</AlertDescription>
+          </Alert>
         : null}
         {saved ?
           <p className="mt-4 rounded-lg border px-3.5 py-2.5 text-sm">
             Day saved. Rates use working days only.
           </p>
         : null}
-        <div className="mt-4 flex flex-wrap gap-3">
-          <Button
-            type="submit"
-            disabled={
-              !isDirty ||
-              isSubmitting ||
-              initialRows.length === 0 ||
-              weekendBlocked
-            }
-            title={
-              weekendBlocked ?
-                "Weekend date. Mark a working Saturday for this year to save."
-              : undefined
-            }
-            aria-describedby={weekendBlocked ? weekendNoteId : undefined}>
-            {isSubmitting ?
-              <>
-                <Loader2Icon
-                  aria-hidden="true"
-                  className="animate-spin"
-                />
-                Saving
-              </>
-            : "Save day"}
-          </Button>
-        </div>
-      </form>
-      <Card>
-        <CardContent className="flex-col gap-3">
-          <p className="text-sm font-medium">
-            Shortage exception. Vice Principal recommends, Principal decides.
-          </p>
-          <form
-            onSubmit={handleExceptionSubmit(onRequestException)}
-            noValidate
-            className="flex flex-col gap-3">
-            <Controller
-              name="studentId"
-              control={exceptionControl}
-              render={({ field, fieldState }) => (
-                <Field data-invalid={fieldState.invalid}>
-                  <FieldLabel htmlFor={field.name}>Student</FieldLabel>
-                  <NativeSelect
-                    id={field.name}
-                    value={field.value}
-                    onChange={field.onChange}
-                    onBlur={field.onBlur}
-                    aria-invalid={fieldState.invalid}>
-                    {initialRows.map((row) => (
-                      <NativeSelectOption
-                        key={row.studentId}
-                        value={row.studentId}>
-                        {`${row.studentName} (${row.rollNo})`}
-                      </NativeSelectOption>
-                    ))}
-                  </NativeSelect>
-                  <FieldError errors={[fieldState.error]} />
-                </Field>
-              )}
-            />
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-              <Controller
-                name="examTerm"
-                control={exceptionControl}
-                render={({ field, fieldState }) => (
-                  <Field data-invalid={fieldState.invalid}>
-                    <FieldLabel htmlFor={field.name}>Exam term</FieldLabel>
-                    <Input
-                      {...field}
-                      id={field.name}
-                      autoComplete="off"
-                      placeholder="Half yearly"
-                      aria-invalid={fieldState.invalid}
-                    />
-                    <FieldError errors={[fieldState.error]} />
-                  </Field>
-                )}
-              />
-              <Controller
-                name="rateHundredths"
-                control={exceptionControl}
-                render={({ field, fieldState }) => (
-                  <Field data-invalid={fieldState.invalid}>
-                    <FieldLabel htmlFor={field.name}>
-                      Attendance rate in percent
-                    </FieldLabel>
-                    <Input
-                      {...field}
-                      id={field.name}
-                      autoComplete="off"
-                      inputMode="numeric"
-                      placeholder="72 for 72 percent"
-                      aria-invalid={fieldState.invalid}
-                    />
-                    <FieldDescription>
-                      Enter 0 to 100, kept to 2 decimals.
-                    </FieldDescription>
-                    <FieldError errors={[fieldState.error]} />
-                  </Field>
-                )}
-              />
-              <Controller
-                name="denominator"
-                control={exceptionControl}
-                render={({ field, fieldState }) => (
-                  <Field data-invalid={fieldState.invalid}>
-                    <FieldLabel htmlFor={field.name}>Denominator</FieldLabel>
-                    <Input
-                      {...field}
-                      id={field.name}
-                      autoComplete="off"
-                      inputMode="numeric"
-                      placeholder="Working days"
-                      aria-invalid={fieldState.invalid}
-                    />
-                    <FieldError errors={[fieldState.error]} />
-                  </Field>
-                )}
-              />
-            </div>
-            <Controller
-              name="reason"
-              control={exceptionControl}
-              render={({ field, fieldState }) => (
-                <Field data-invalid={fieldState.invalid}>
-                  <FieldLabel htmlFor={field.name}>Reason</FieldLabel>
-                  <Input
-                    {...field}
-                    id={field.name}
-                    autoComplete="off"
-                    placeholder="Medical or approved cause"
-                    aria-invalid={fieldState.invalid}
-                  />
-                  <FieldError errors={[fieldState.error]} />
-                </Field>
-              )}
-            />
-            {exceptionErrors.root ?
-              <p
-                role="alert"
-                className="bg-destructive/10 text-destructive rounded-lg px-3.5 py-2.5 text-[13.5px] leading-relaxed">
-                {exceptionErrors.root.message}
-              </p>
-            : null}
-            {exceptionMessage ?
-              <p className="text-muted-foreground text-sm">
-                {exceptionMessage}
-              </p>
-            : null}
+        {canWrite ?
+          <div className="mt-4 flex flex-wrap gap-3">
             <Button
               type="submit"
-              disabled={!exceptionDirty || exceptionSubmitting}
-              variant="outline"
-              className="w-fit">
-              {exceptionSubmitting ?
+              disabled={
+                !isDirty ||
+                isSubmitting ||
+                initialRows.length === 0 ||
+                weekendBlocked
+              }
+              title={
+                weekendBlocked ?
+                  "Weekend date. Mark a working Saturday for this year to save."
+                : undefined
+              }
+              aria-describedby={weekendBlocked ? weekendNoteId : undefined}>
+              {isSubmitting ?
                 <>
                   <Loader2Icon
                     aria-hidden="true"
                     className="animate-spin"
                   />
-                  Sending
+                  Saving
                 </>
-              : "Request exception"}
+              : "Save day"}
             </Button>
-          </form>
-        </CardContent>
-      </Card>
+          </div>
+        : null}
+      </form>
+      {canWrite ?
+        <Card>
+          <CardContent className="flex-col gap-3">
+            <p className="text-sm font-medium">
+              Shortage exception. Vice Principal recommends, Principal decides.
+            </p>
+            <form
+              onSubmit={handleExceptionSubmit(onRequestException)}
+              noValidate
+              className="flex flex-col gap-3">
+              <Controller
+                name="studentId"
+                control={exceptionControl}
+                render={({ field, fieldState }) => (
+                  <Field data-invalid={fieldState.invalid}>
+                    <FieldLabel htmlFor={field.name}>Student</FieldLabel>
+                    <NativeSelect
+                      id={field.name}
+                      value={field.value}
+                      onChange={field.onChange}
+                      onBlur={field.onBlur}
+                      aria-invalid={fieldState.invalid}>
+                      {initialRows.map((row) => (
+                        <NativeSelectOption
+                          key={row.studentId}
+                          value={row.studentId}>
+                          {`${row.studentName} (${row.rollNo})`}
+                        </NativeSelectOption>
+                      ))}
+                    </NativeSelect>
+                    <FieldError errors={[fieldState.error]} />
+                  </Field>
+                )}
+              />
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                <Controller
+                  name="examTerm"
+                  control={exceptionControl}
+                  render={({ field, fieldState }) => (
+                    <Field data-invalid={fieldState.invalid}>
+                      <FieldLabel htmlFor={field.name}>Exam term</FieldLabel>
+                      <Input
+                        {...field}
+                        id={field.name}
+                        autoComplete="off"
+                        placeholder="Half yearly"
+                        aria-invalid={fieldState.invalid}
+                      />
+                      <FieldError errors={[fieldState.error]} />
+                    </Field>
+                  )}
+                />
+                <Controller
+                  name="rateHundredths"
+                  control={exceptionControl}
+                  render={({ field, fieldState }) => (
+                    <Field data-invalid={fieldState.invalid}>
+                      <FieldLabel htmlFor={field.name}>
+                        Attendance rate in percent
+                      </FieldLabel>
+                      <Input
+                        {...field}
+                        id={field.name}
+                        autoComplete="off"
+                        inputMode="numeric"
+                        placeholder="72 for 72 percent"
+                        aria-invalid={fieldState.invalid}
+                      />
+                      <FieldDescription>
+                        Enter 0 to 100, kept to 2 decimals.
+                      </FieldDescription>
+                      <FieldError errors={[fieldState.error]} />
+                    </Field>
+                  )}
+                />
+                <Controller
+                  name="denominator"
+                  control={exceptionControl}
+                  render={({ field, fieldState }) => (
+                    <Field data-invalid={fieldState.invalid}>
+                      <FieldLabel htmlFor={field.name}>Denominator</FieldLabel>
+                      <Input
+                        {...field}
+                        id={field.name}
+                        autoComplete="off"
+                        inputMode="numeric"
+                        placeholder="Working days"
+                        aria-invalid={fieldState.invalid}
+                      />
+                      <FieldError errors={[fieldState.error]} />
+                    </Field>
+                  )}
+                />
+              </div>
+              <Controller
+                name="reason"
+                control={exceptionControl}
+                render={({ field, fieldState }) => (
+                  <Field data-invalid={fieldState.invalid}>
+                    <FieldLabel htmlFor={field.name}>Reason</FieldLabel>
+                    <Input
+                      {...field}
+                      id={field.name}
+                      autoComplete="off"
+                      placeholder="Medical or approved cause"
+                      aria-invalid={fieldState.invalid}
+                    />
+                    <FieldError errors={[fieldState.error]} />
+                  </Field>
+                )}
+              />
+              {exceptionErrors.root ?
+                <Alert variant="destructive">
+                  <AlertDescription>
+                    {exceptionErrors.root.message}
+                  </AlertDescription>
+                </Alert>
+              : null}
+              {exceptionMessage ?
+                <p className="text-muted-foreground text-sm">
+                  {exceptionMessage}
+                </p>
+              : null}
+              <Button
+                type="submit"
+                disabled={!exceptionDirty || exceptionSubmitting}
+                variant="outline"
+                className="w-fit">
+                {exceptionSubmitting ?
+                  <>
+                    <Loader2Icon
+                      aria-hidden="true"
+                      className="animate-spin"
+                    />
+                    Sending
+                  </>
+                : "Request exception"}
+              </Button>
+            </form>
+          </CardContent>
+        </Card>
+      : null}
     </div>
   );
 };

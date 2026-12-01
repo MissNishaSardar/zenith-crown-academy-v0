@@ -4,6 +4,7 @@ import { BreadcrumbTrail } from "@/components/Layout/Breadcrumbs";
 import FilterDatePicker from "@/components/Layout/FilterDatePicker";
 import PageHeader from "@/components/Layout/PageHeader";
 import AttendanceGrid from "@/components/Academics/AttendanceGrid";
+import AttendanceExceptionPanel from "@/components/Academics/AttendanceExceptionPanel";
 import { Button } from "@/components/shadcnui/button";
 import { Field, FieldLabel } from "@/components/shadcnui/field";
 import {
@@ -12,9 +13,11 @@ import {
 } from "@/components/shadcnui/native-select";
 import { getAcademicsTrail } from "@/lib/dashboard-nav";
 import { resolveCurrentYear } from "@/lib/academicYear";
+import { can } from "@/lib/auth/permissions";
 import { addDaysUTC, todayKeyUTC, weekdayUTC } from "@/lib/workingDay";
 import prisma from "@/lib/dbClient/prisma";
-import { requirePermission } from "@/server/guards";
+import { getFreshRoleContext, requirePermission } from "@/server/guards";
+import { firstParam } from "@/lib/search-params";
 
 export const metadata: Metadata = {
   title: "Attendance",
@@ -31,11 +34,15 @@ type PageProps = {
   searchParams: Promise<SearchParams>;
 };
 
-const firstParam = (value: string | string[] | undefined): string =>
-  Array.isArray(value) ? (value[0] ?? "") : (value ?? "");
-
 const AttendancePage = async ({ searchParams }: PageProps) => {
-  await requirePermission("academic:manage-attendance");
+  const session = await requirePermission("academic:manage-attendance");
+  const { active } = await getFreshRoleContext(session.user.id);
+  const canWrite =
+    active !== null &&
+    can(active, "academic:manage-attendance") &&
+    !can(active, "academic:manage-curriculum");
+  const canDecide =
+    active !== null && can(active, "academic:manage-curriculum");
   const raw = await searchParams;
   const years = await prisma.academicYear.findMany({
     orderBy: [{ name: "asc" }],
@@ -178,6 +185,18 @@ const AttendancePage = async ({ searchParams }: PageProps) => {
       })
     : null;
 
+  const exceptionRows =
+    ready ?
+      await prisma.attendanceException.findMany({
+        include: {
+          student: { select: { firstName: true, lastName: true } },
+        },
+        orderBy: [{ createdAt: "desc" }],
+        take: 50,
+        where: { classId, yearId },
+      })
+    : [];
+
   return (
     <div className="flex flex-1 flex-col gap-6">
       <BreadcrumbTrail items={getAcademicsTrail("Attendance")} />
@@ -259,18 +278,34 @@ const AttendancePage = async ({ searchParams }: PageProps) => {
         <p className="text-muted-foreground text-sm">
           Pick a year, class, section, and date to load the day roster.
         </p>
-      : <AttendanceGrid
-          classId={classId}
-          date={dateParam}
-          defaultWarning={defaultWarning}
-          holidayLabel={
-            workingDay ? workingDay.type.replaceAll("_", " ") : null
-          }
-          initialRows={initialRows}
-          isWeekendFallback={isWeekendFallback}
-          sectionId={sectionId}
-          yearId={yearId}
-        />
+      : <>
+          <AttendanceGrid
+            canWrite={canWrite}
+            classId={classId}
+            date={dateParam}
+            defaultWarning={defaultWarning}
+            holidayLabel={
+              workingDay ? workingDay.type.replaceAll("_", " ") : null
+            }
+            initialRows={initialRows}
+            isWeekendFallback={isWeekendFallback}
+            sectionId={sectionId}
+            yearId={yearId}
+          />
+          <AttendanceExceptionPanel
+            canDecide={canDecide}
+            rows={exceptionRows.map((row) => ({
+              denominator: row.denominator,
+              examTerm: row.examTerm,
+              id: row.id,
+              rateHundredths: row.rateHundredths,
+              reason: row.reason,
+              requested: row.createdAt.toISOString().slice(0, 10),
+              status: row.status,
+              studentName: `${row.student.firstName} ${row.student.lastName}`,
+            }))}
+          />
+        </>
       }
     </div>
   );

@@ -11,6 +11,7 @@ import { resolveCurrentYear } from "@/lib/academicYear";
 import { addDaysUTC, todayKeyUTC, weekdayUTC } from "@/lib/workingDay";
 import prisma from "@/lib/dbClient/prisma";
 import { getFreshRoleContext, requireAnyRole } from "@/server/guards";
+import { firstParam, parseListPage } from "@/lib/search-params";
 
 export const metadata: Metadata = {
   title: "Leave",
@@ -35,9 +36,6 @@ type SortKey = (typeof sortKeys)[number];
 
 const isSortKey = (value: string): value is SortKey =>
   (sortKeys as readonly string[]).includes(value);
-
-const firstParam = (value: string | string[] | undefined): string =>
-  Array.isArray(value) ? (value[0] ?? "") : (value ?? "");
 
 const resolveDefaultStaffDate = async (): Promise<string> => {
   const years = await prisma.academicYear.findMany({
@@ -111,9 +109,6 @@ const LeavePage = async ({ searchParams }: PageProps) => {
   const sortParam = firstParam(raw.sort).trim();
   const sort: SortKey = isSortKey(sortParam) ? sortParam : "createdAt";
   const dir = firstParam(raw.dir).trim() === "asc" ? "asc" : "desc";
-  const parsedPage = Number.parseInt(firstParam(raw.page).trim(), 10);
-  const requestedPage =
-    Number.isFinite(parsedPage) && parsedPage >= 1 ? parsedPage : 1;
 
   const guardian =
     manager ? null : (
@@ -142,8 +137,7 @@ const LeavePage = async ({ searchParams }: PageProps) => {
   }
 
   const total = await prisma.leaveRequest.count({ where: leaveWhere });
-  const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
-  const page = Math.min(requestedPage, totalPages);
+  const { page, totalPages } = parseListPage(raw, total, PAGE_SIZE);
 
   const leaves = await prisma.leaveRequest.findMany({
     include: {

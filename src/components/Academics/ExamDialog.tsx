@@ -4,12 +4,13 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { Loader2Icon } from "lucide-react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useMemo, useState } from "react";
-import { Controller, useForm } from "react-hook-form";
+import { Controller, useFieldArray, useForm } from "react-hook-form";
 
 import type { Route } from "next";
 import { getCoreRowModel, useLegacyTable } from "@tanstack/react-table/legacy";
 import { legacyCreateColumnHelper } from "@tanstack/react-table/legacy";
 import { Button } from "@/components/shadcnui/button";
+import { Alert, AlertDescription } from "@/components/shadcnui/alert";
 import { Badge } from "@/components/shadcnui/badge";
 import { Card, CardContent } from "@/components/shadcnui/card";
 import DataTable, {
@@ -38,8 +39,12 @@ import {
   examNameNames,
   examPaperSchema,
   examSchema,
+  examStatusNames,
+  paperComponentsSchema,
   type examPaperType,
+  type examTransitionType,
   type examType,
+  type paperComponentsType,
 } from "@/lib/zodSchema";
 import {
   createExam,
@@ -112,6 +117,59 @@ const NEXT_STATUS: Record<string, string | null> = {
   FINALIZED: null,
 };
 
+const examFieldNames = [
+  "classId",
+  "endDate",
+  "name",
+  "startDate",
+  "streamId",
+  "yearId",
+] as const;
+
+const isExamField = (field: string): field is keyof examType =>
+  (examFieldNames as readonly string[]).includes(field);
+
+const examPaperFieldNames = [
+  "classId",
+  "date",
+  "durationMin",
+  "examId",
+  "maxMarks",
+  "passMarks",
+  "subjectId",
+] as const;
+
+const isExamPaperField = (field: string): field is keyof examPaperType =>
+  (examPaperFieldNames as readonly string[]).includes(field);
+
+const isExamStatus = (value: string): value is examTransitionType["target"] =>
+  (examStatusNames as readonly string[]).includes(value);
+
+const toNumberOrNaN = (value: string): number => {
+  if (value.trim() === "") return Number.NaN;
+  return Number(value);
+};
+
+const isComponentKind = (
+  value: string,
+): value is paperComponentsType["components"][number]["kind"] =>
+  (componentKindNames as readonly string[]).includes(value);
+
+const toComponents = (
+  paper: ExamPaperRow,
+): paperComponentsType["components"] => {
+  const list: paperComponentsType["components"] = [];
+  for (const row of paper.components) {
+    if (!isComponentKind(row.kind)) continue;
+    list.push({
+      kind: row.kind,
+      maxMarks: Number(row.maxMarks),
+      passMarks: Number(row.passMarks),
+    });
+  }
+  return list;
+};
+
 const ExamDialog = ({
   canWrite,
   classes,
@@ -136,7 +194,7 @@ const ExamDialog = ({
     setError,
     setValue,
     watch,
-    formState: { errors, isDirty, isSubmitting },
+    formState: { errors, isDirty, isSubmitted, isSubmitting },
   } = useForm<examType>({
     defaultValues: {
       classId: exam?.classId ?? null,
@@ -181,7 +239,11 @@ const ExamDialog = ({
       }
       for (const [field, message] of Object.entries(result.errors)) {
         if (field === "root" || !message) continue;
-        setError(field as never, { message });
+        if (isExamField(field)) {
+          setError(field, { message });
+        } else {
+          setError("root", { message });
+        }
       }
       return;
     }
@@ -240,172 +302,210 @@ const ExamDialog = ({
               <Controller
                 name="yearId"
                 control={control}
-                render={({ field, fieldState }) => (
-                  <Field data-invalid={fieldState.invalid}>
-                    <FieldLabel htmlFor={field.name}>Year</FieldLabel>
-                    <NativeSelect
-                      id={field.name}
-                      value={field.value}
-                      onChange={field.onChange}
-                      onBlur={field.onBlur}
-                      aria-invalid={fieldState.invalid}>
-                      <NativeSelectOption value="">
-                        Pick a year
-                      </NativeSelectOption>
-                      {years.map((year) => (
-                        <NativeSelectOption
-                          key={year.id}
-                          value={year.id}>
-                          {year.status === "CLOSED" ?
-                            `${year.name} (closed)`
-                          : year.name}
+                render={({ field, fieldState }) => {
+                  const showError =
+                    fieldState.invalid && (fieldState.isTouched || isSubmitted);
+                  return (
+                    <Field data-invalid={showError}>
+                      <FieldLabel htmlFor={field.name}>Year</FieldLabel>
+                      <NativeSelect
+                        id={field.name}
+                        value={field.value}
+                        onChange={field.onChange}
+                        onBlur={field.onBlur}
+                        aria-invalid={showError}>
+                        <NativeSelectOption value="">
+                          Pick a year
                         </NativeSelectOption>
-                      ))}
-                    </NativeSelect>
-                    <FieldError errors={[fieldState.error]} />
-                  </Field>
-                )}
+                        {years.map((year) => (
+                          <NativeSelectOption
+                            key={year.id}
+                            value={year.id}>
+                            {year.status === "CLOSED" ?
+                              `${year.name} (closed)`
+                            : year.name}
+                          </NativeSelectOption>
+                        ))}
+                      </NativeSelect>
+                      {showError ?
+                        <FieldError errors={[fieldState.error]} />
+                      : null}
+                    </Field>
+                  );
+                }}
               />
               <Controller
                 name="name"
                 control={control}
-                render={({ field, fieldState }) => (
-                  <Field data-invalid={fieldState.invalid}>
-                    <FieldLabel htmlFor={field.name}>Exam</FieldLabel>
-                    <NativeSelect
-                      id={field.name}
-                      value={field.value}
-                      onChange={field.onChange}
-                      onBlur={field.onBlur}
-                      aria-invalid={fieldState.invalid}>
-                      {examNameNames.map((name) => (
-                        <NativeSelectOption
-                          key={name}
-                          value={name}>
-                          {examNameLabels[name]}
-                        </NativeSelectOption>
-                      ))}
-                    </NativeSelect>
-                    <FieldError errors={[fieldState.error]} />
-                  </Field>
-                )}
+                render={({ field, fieldState }) => {
+                  const showError =
+                    fieldState.invalid && (fieldState.isTouched || isSubmitted);
+                  return (
+                    <Field data-invalid={showError}>
+                      <FieldLabel htmlFor={field.name}>Exam</FieldLabel>
+                      <NativeSelect
+                        id={field.name}
+                        value={field.value}
+                        onChange={field.onChange}
+                        onBlur={field.onBlur}
+                        aria-invalid={showError}>
+                        {examNameNames.map((name) => (
+                          <NativeSelectOption
+                            key={name}
+                            value={name}>
+                            {examNameLabels[name]}
+                          </NativeSelectOption>
+                        ))}
+                      </NativeSelect>
+                      {showError ?
+                        <FieldError errors={[fieldState.error]} />
+                      : null}
+                    </Field>
+                  );
+                }}
               />
             </div>
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <Controller
                 name="classId"
                 control={control}
-                render={({ field, fieldState }) => (
-                  <Field data-invalid={fieldState.invalid}>
-                    <FieldLabel htmlFor={field.name}>
-                      Class, blank for all
-                    </FieldLabel>
-                    <NativeSelect
-                      id={field.name}
-                      value={field.value ?? ""}
-                      onChange={(event) => {
-                        const next =
-                          event.target.value === "" ? null : event.target.value;
-                        field.onChange(next);
-                        setValue("streamId", null, {
-                          shouldDirty: true,
-                          shouldValidate: true,
-                        });
-                      }}
-                      onBlur={field.onBlur}
-                      aria-invalid={fieldState.invalid}>
-                      <NativeSelectOption value="">
-                        All classes
-                      </NativeSelectOption>
-                      {classes.map((schoolClass) => (
-                        <NativeSelectOption
-                          key={schoolClass.id}
-                          value={schoolClass.id}>
-                          {schoolClass.name}
+                render={({ field, fieldState }) => {
+                  const showError =
+                    fieldState.invalid && (fieldState.isTouched || isSubmitted);
+                  return (
+                    <Field data-invalid={showError}>
+                      <FieldLabel htmlFor={field.name}>
+                        Class, blank for all
+                      </FieldLabel>
+                      <NativeSelect
+                        id={field.name}
+                        value={field.value ?? ""}
+                        onChange={(event) => {
+                          const next =
+                            event.target.value === "" ?
+                              null
+                            : event.target.value;
+                          field.onChange(next);
+                          setValue("streamId", null, {
+                            shouldDirty: true,
+                            shouldValidate: true,
+                          });
+                        }}
+                        onBlur={field.onBlur}
+                        aria-invalid={showError}>
+                        <NativeSelectOption value="">
+                          All classes
                         </NativeSelectOption>
-                      ))}
-                    </NativeSelect>
-                    <FieldError errors={[fieldState.error]} />
-                  </Field>
-                )}
+                        {classes.map((schoolClass) => (
+                          <NativeSelectOption
+                            key={schoolClass.id}
+                            value={schoolClass.id}>
+                            {schoolClass.name}
+                          </NativeSelectOption>
+                        ))}
+                      </NativeSelect>
+                      {showError ?
+                        <FieldError errors={[fieldState.error]} />
+                      : null}
+                    </Field>
+                  );
+                }}
               />
               <Controller
                 name="streamId"
                 control={control}
-                render={({ field, fieldState }) => (
-                  <Field data-invalid={fieldState.invalid}>
-                    <FieldLabel htmlFor={field.name}>
-                      Stream, blank when none
-                    </FieldLabel>
-                    <NativeSelect
-                      id={field.name}
-                      value={field.value ?? ""}
-                      onChange={(event) => {
-                        field.onChange(
-                          event.target.value === "" ? null : event.target.value,
-                        );
-                      }}
-                      onBlur={field.onBlur}
-                      aria-invalid={fieldState.invalid}
-                      disabled={visibleStreams.length === 0}>
-                      <NativeSelectOption value="">
-                        No stream
-                      </NativeSelectOption>
-                      {visibleStreams.map((stream) => (
-                        <NativeSelectOption
-                          key={stream.id}
-                          value={stream.id}>
-                          {stream.name}
+                render={({ field, fieldState }) => {
+                  const showError =
+                    fieldState.invalid && (fieldState.isTouched || isSubmitted);
+                  return (
+                    <Field data-invalid={showError}>
+                      <FieldLabel htmlFor={field.name}>
+                        Stream, blank when none
+                      </FieldLabel>
+                      <NativeSelect
+                        id={field.name}
+                        value={field.value ?? ""}
+                        onChange={(event) => {
+                          field.onChange(
+                            event.target.value === "" ?
+                              null
+                            : event.target.value,
+                          );
+                        }}
+                        onBlur={field.onBlur}
+                        aria-invalid={showError}
+                        disabled={visibleStreams.length === 0}>
+                        <NativeSelectOption value="">
+                          No stream
                         </NativeSelectOption>
-                      ))}
-                    </NativeSelect>
-                    <FieldError errors={[fieldState.error]} />
-                  </Field>
-                )}
+                        {visibleStreams.map((stream) => (
+                          <NativeSelectOption
+                            key={stream.id}
+                            value={stream.id}>
+                            {stream.name}
+                          </NativeSelectOption>
+                        ))}
+                      </NativeSelect>
+                      {showError ?
+                        <FieldError errors={[fieldState.error]} />
+                      : null}
+                    </Field>
+                  );
+                }}
               />
             </div>
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <Controller
                 name="startDate"
                 control={control}
-                render={({ field, fieldState }) => (
-                  <Field data-invalid={fieldState.invalid}>
-                    <FieldLabel htmlFor={field.name}>Start date</FieldLabel>
-                    <DatePickerField
-                      id={field.name}
-                      value={field.value}
-                      onChange={field.onChange}
-                      onBlur={field.onBlur}
-                      ariaInvalid={fieldState.invalid}
-                    />
-                    <FieldError errors={[fieldState.error]} />
-                  </Field>
-                )}
+                render={({ field, fieldState }) => {
+                  const showError =
+                    fieldState.invalid && (fieldState.isTouched || isSubmitted);
+                  return (
+                    <Field data-invalid={showError}>
+                      <FieldLabel htmlFor={field.name}>Start date</FieldLabel>
+                      <DatePickerField
+                        id={field.name}
+                        value={field.value}
+                        onChange={field.onChange}
+                        onBlur={field.onBlur}
+                        ariaInvalid={showError}
+                      />
+                      {showError ?
+                        <FieldError errors={[fieldState.error]} />
+                      : null}
+                    </Field>
+                  );
+                }}
               />
               <Controller
                 name="endDate"
                 control={control}
-                render={({ field, fieldState }) => (
-                  <Field data-invalid={fieldState.invalid}>
-                    <FieldLabel htmlFor={field.name}>End date</FieldLabel>
-                    <DatePickerField
-                      id={field.name}
-                      value={field.value}
-                      onChange={field.onChange}
-                      onBlur={field.onBlur}
-                      ariaInvalid={fieldState.invalid}
-                    />
-                    <FieldError errors={[fieldState.error]} />
-                  </Field>
-                )}
+                render={({ field, fieldState }) => {
+                  const showError =
+                    fieldState.invalid && (fieldState.isTouched || isSubmitted);
+                  return (
+                    <Field data-invalid={showError}>
+                      <FieldLabel htmlFor={field.name}>End date</FieldLabel>
+                      <DatePickerField
+                        id={field.name}
+                        value={field.value}
+                        onChange={field.onChange}
+                        onBlur={field.onBlur}
+                        ariaInvalid={showError}
+                      />
+                      {showError ?
+                        <FieldError errors={[fieldState.error]} />
+                      : null}
+                    </Field>
+                  );
+                }}
               />
             </div>
             {errors.root ?
-              <p
-                role="alert"
-                className="bg-destructive/10 text-destructive rounded-lg px-3.5 py-2.5 text-[13.5px] leading-relaxed">
-                {errors.root.message}
-              </p>
+              <Alert variant="destructive">
+                <AlertDescription>{errors.root.message}</AlertDescription>
+              </Alert>
             : null}
             <DialogFooter>
               <Button
@@ -452,8 +552,12 @@ const StatusButton = ({ exam }: { exam: ExamRow }) => {
     setBusy(true);
     setError(null);
     try {
+      if (!isExamStatus(next)) {
+        setError("This exam cannot move further.");
+        return;
+      }
       const result = await withMinimumLoad(
-        transitionExamStatus({ examId: exam.id, target: next as never }),
+        transitionExamStatus({ examId: exam.id, target: next }),
       );
       if (!result.ok) {
         setError(result.errors.root ?? "Could not move this exam.");
@@ -535,7 +639,7 @@ const PaperDialog = ({
     reset,
     setError,
     watch,
-    formState: { errors, isDirty, isSubmitting },
+    formState: { errors, isDirty, isSubmitted, isSubmitting },
   } = useForm<examPaperType>({
     defaultValues: {
       classId: paper?.classId ?? lockedClass,
@@ -604,7 +708,11 @@ const PaperDialog = ({
       }
       for (const [field, message] of Object.entries(result.errors)) {
         if (field === "root" || !message) continue;
-        setError(field as never, { message });
+        if (isExamPaperField(field)) {
+          setError(field, { message });
+        } else {
+          setError("root", { message });
+        }
       }
       return;
     }
@@ -647,158 +755,192 @@ const PaperDialog = ({
               <Controller
                 name="classId"
                 control={control}
-                render={({ field, fieldState }) => (
-                  <Field data-invalid={fieldState.invalid}>
-                    <FieldLabel htmlFor={field.name}>Class</FieldLabel>
-                    <NativeSelect
-                      id={field.name}
-                      value={field.value}
-                      onChange={field.onChange}
-                      onBlur={field.onBlur}
-                      aria-invalid={fieldState.invalid}
-                      disabled={lockedClass !== ""}>
-                      <NativeSelectOption value="">
-                        Pick a class
-                      </NativeSelectOption>
-                      {classes.map((schoolClass) => (
-                        <NativeSelectOption
-                          key={schoolClass.id}
-                          value={schoolClass.id}>
-                          {schoolClass.name}
+                render={({ field, fieldState }) => {
+                  const showError =
+                    fieldState.invalid && (fieldState.isTouched || isSubmitted);
+                  return (
+                    <Field data-invalid={showError}>
+                      <FieldLabel htmlFor={field.name}>Class</FieldLabel>
+                      <NativeSelect
+                        id={field.name}
+                        value={field.value}
+                        onChange={field.onChange}
+                        onBlur={field.onBlur}
+                        aria-invalid={showError}
+                        disabled={lockedClass !== ""}>
+                        <NativeSelectOption value="">
+                          Pick a class
                         </NativeSelectOption>
-                      ))}
-                    </NativeSelect>
-                    <FieldError errors={[fieldState.error]} />
-                  </Field>
-                )}
+                        {classes.map((schoolClass) => (
+                          <NativeSelectOption
+                            key={schoolClass.id}
+                            value={schoolClass.id}>
+                            {schoolClass.name}
+                          </NativeSelectOption>
+                        ))}
+                      </NativeSelect>
+                      {showError ?
+                        <FieldError errors={[fieldState.error]} />
+                      : null}
+                    </Field>
+                  );
+                }}
               />
               <Controller
                 name="subjectId"
                 control={control}
-                render={({ field, fieldState }) => (
-                  <Field data-invalid={fieldState.invalid}>
-                    <FieldLabel htmlFor={field.name}>Subject</FieldLabel>
-                    <NativeSelect
-                      id={field.name}
-                      value={field.value}
-                      onChange={field.onChange}
-                      onBlur={field.onBlur}
-                      aria-invalid={fieldState.invalid}>
-                      <NativeSelectOption value="">
-                        Pick a subject
-                      </NativeSelectOption>
-                      {visibleSubjects.map((subject) => (
-                        <NativeSelectOption
-                          key={subject.id}
-                          value={subject.id}>
-                          {`${subject.name} (${subject.code})`}
+                render={({ field, fieldState }) => {
+                  const showError =
+                    fieldState.invalid && (fieldState.isTouched || isSubmitted);
+                  return (
+                    <Field data-invalid={showError}>
+                      <FieldLabel htmlFor={field.name}>Subject</FieldLabel>
+                      <NativeSelect
+                        id={field.name}
+                        value={field.value}
+                        onChange={field.onChange}
+                        onBlur={field.onBlur}
+                        aria-invalid={showError}>
+                        <NativeSelectOption value="">
+                          Pick a subject
                         </NativeSelectOption>
-                      ))}
-                    </NativeSelect>
-                    <FieldError errors={[fieldState.error]} />
-                  </Field>
-                )}
+                        {visibleSubjects.map((subject) => (
+                          <NativeSelectOption
+                            key={subject.id}
+                            value={subject.id}>
+                            {`${subject.name} (${subject.code})`}
+                          </NativeSelectOption>
+                        ))}
+                      </NativeSelect>
+                      {showError ?
+                        <FieldError errors={[fieldState.error]} />
+                      : null}
+                    </Field>
+                  );
+                }}
               />
             </div>
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
               <Controller
                 name="maxMarks"
                 control={control}
-                render={({ field, fieldState }) => (
-                  <Field data-invalid={fieldState.invalid}>
-                    <FieldLabel htmlFor={field.name}>Max marks</FieldLabel>
-                    <Input
-                      id={field.name}
-                      type="number"
-                      min={0}
-                      step="0.01"
-                      value={Number.isFinite(field.value) ? field.value : ""}
-                      onChange={(event) =>
-                        field.onChange(Number(event.target.value))
-                      }
-                      onBlur={field.onBlur}
-                      aria-invalid={fieldState.invalid}
-                    />
-                    <FieldError errors={[fieldState.error]} />
-                  </Field>
-                )}
+                render={({ field, fieldState }) => {
+                  const showError =
+                    fieldState.invalid && (fieldState.isTouched || isSubmitted);
+                  return (
+                    <Field data-invalid={showError}>
+                      <FieldLabel htmlFor={field.name}>Max marks</FieldLabel>
+                      <Input
+                        id={field.name}
+                        type="number"
+                        min={0}
+                        step="0.01"
+                        value={Number.isFinite(field.value) ? field.value : ""}
+                        onChange={(event) =>
+                          field.onChange(toNumberOrNaN(event.target.value))
+                        }
+                        onBlur={field.onBlur}
+                        aria-invalid={showError}
+                      />
+                      {showError ?
+                        <FieldError errors={[fieldState.error]} />
+                      : null}
+                    </Field>
+                  );
+                }}
               />
               <Controller
                 name="passMarks"
                 control={control}
-                render={({ field, fieldState }) => (
-                  <Field data-invalid={fieldState.invalid}>
-                    <FieldLabel htmlFor={field.name}>Pass marks</FieldLabel>
-                    <Input
-                      id={field.name}
-                      type="number"
-                      min={0}
-                      step="0.01"
-                      value={Number.isFinite(field.value) ? field.value : ""}
-                      onChange={(event) =>
-                        field.onChange(Number(event.target.value))
-                      }
-                      onBlur={field.onBlur}
-                      aria-invalid={fieldState.invalid}
-                    />
-                    <FieldError errors={[fieldState.error]} />
-                  </Field>
-                )}
+                render={({ field, fieldState }) => {
+                  const showError =
+                    fieldState.invalid && (fieldState.isTouched || isSubmitted);
+                  return (
+                    <Field data-invalid={showError}>
+                      <FieldLabel htmlFor={field.name}>Pass marks</FieldLabel>
+                      <Input
+                        id={field.name}
+                        type="number"
+                        min={0}
+                        step="0.01"
+                        value={Number.isFinite(field.value) ? field.value : ""}
+                        onChange={(event) =>
+                          field.onChange(toNumberOrNaN(event.target.value))
+                        }
+                        onBlur={field.onBlur}
+                        aria-invalid={showError}
+                      />
+                      {showError ?
+                        <FieldError errors={[fieldState.error]} />
+                      : null}
+                    </Field>
+                  );
+                }}
               />
               <Controller
                 name="durationMin"
                 control={control}
-                render={({ field, fieldState }) => (
-                  <Field data-invalid={fieldState.invalid}>
-                    <FieldLabel htmlFor={field.name}>
-                      Duration minutes
-                    </FieldLabel>
-                    <Input
-                      id={field.name}
-                      type="number"
-                      min={1}
-                      max={600}
-                      value={field.value}
-                      onChange={(event) =>
-                        field.onChange(Number(event.target.value))
-                      }
-                      onBlur={field.onBlur}
-                      aria-invalid={fieldState.invalid}
-                    />
-                    <FieldError errors={[fieldState.error]} />
-                  </Field>
-                )}
+                render={({ field, fieldState }) => {
+                  const showError =
+                    fieldState.invalid && (fieldState.isTouched || isSubmitted);
+                  return (
+                    <Field data-invalid={showError}>
+                      <FieldLabel htmlFor={field.name}>
+                        Duration minutes
+                      </FieldLabel>
+                      <Input
+                        id={field.name}
+                        type="number"
+                        min={1}
+                        max={600}
+                        value={field.value}
+                        onChange={(event) =>
+                          field.onChange(toNumberOrNaN(event.target.value))
+                        }
+                        onBlur={field.onBlur}
+                        aria-invalid={showError}
+                      />
+                      {showError ?
+                        <FieldError errors={[fieldState.error]} />
+                      : null}
+                    </Field>
+                  );
+                }}
               />
             </div>
             <Controller
               name="date"
               control={control}
-              render={({ field, fieldState }) => (
-                <Field data-invalid={fieldState.invalid}>
-                  <FieldLabel htmlFor={field.name}>Paper date</FieldLabel>
-                  <DatePickerField
-                    id={field.name}
-                    value={field.value}
-                    onChange={field.onChange}
-                    onBlur={field.onBlur}
-                    ariaInvalid={fieldState.invalid}
-                  />
-                  {onHoliday ?
-                    <p className="text-muted-foreground text-xs">
-                      This date is marked as a holiday or exam break in the
-                      calendar. Allowed, but double check cover.
-                    </p>
-                  : null}
-                  <FieldError errors={[fieldState.error]} />
-                </Field>
-              )}
+              render={({ field, fieldState }) => {
+                const showError =
+                  fieldState.invalid && (fieldState.isTouched || isSubmitted);
+                return (
+                  <Field data-invalid={showError}>
+                    <FieldLabel htmlFor={field.name}>Paper date</FieldLabel>
+                    <DatePickerField
+                      id={field.name}
+                      value={field.value}
+                      onChange={field.onChange}
+                      onBlur={field.onBlur}
+                      ariaInvalid={showError}
+                    />
+                    {onHoliday ?
+                      <p className="text-muted-foreground text-xs">
+                        This date is marked as a holiday or exam break in the
+                        calendar. Allowed, but double check cover.
+                      </p>
+                    : null}
+                    {showError ?
+                      <FieldError errors={[fieldState.error]} />
+                    : null}
+                  </Field>
+                );
+              }}
             />
             {errors.root ?
-              <p
-                role="alert"
-                className="bg-destructive/10 text-destructive rounded-lg px-3.5 py-2.5 text-[13.5px] leading-relaxed">
-                {errors.root.message}
-              </p>
+              <Alert variant="destructive">
+                <AlertDescription>{errors.root.message}</AlertDescription>
+              </Alert>
             : null}
             <DialogFooter>
               <Button
@@ -828,22 +970,6 @@ const PaperDialog = ({
   );
 };
 
-const toSlots = (paper: ExamPaperRow) => {
-  const base = paper.components.map((row) => ({
-    kind: row.kind,
-    maxMarks: Number(row.maxMarks),
-    passMarks: Number(row.passMarks),
-  }));
-  while (base.length < 3) {
-    base.push({
-      kind: "",
-      maxMarks: "" as unknown as number,
-      passMarks: "" as unknown as number,
-    });
-  }
-  return base.slice(0, 3);
-};
-
 const ComponentsDialog = ({
   canWrite,
   paper,
@@ -859,69 +985,32 @@ const ComponentsDialog = ({
     handleSubmit,
     reset,
     setError,
-    formState: { errors, isDirty, isSubmitting },
-  } = useForm<{
-    paperId: string;
-    slots: {
-      kind: string;
-      maxMarks: number | string;
-      passMarks: number | string;
-    }[];
-  }>({
+    formState: { errors, isDirty, isSubmitted, isSubmitting },
+  } = useForm<paperComponentsType>({
     defaultValues: {
+      components: toComponents(paper),
       paperId: paper.id,
-      slots: toSlots(paper),
     },
     mode: "all",
+    resolver: zodResolver(paperComponentsSchema),
+  });
+
+  const { append, fields, remove } = useFieldArray({
+    control,
+    name: "components",
   });
 
   const openDialog = () => {
     reset({
+      components: toComponents(paper),
       paperId: paper.id,
-      slots: toSlots(paper),
     });
     setOpen(true);
   };
 
-  const onSubmit = async (values: {
-    slots: {
-      kind: string;
-      maxMarks: number | string;
-      passMarks: number | string;
-    }[];
-  }) => {
-    const components = values.slots
-      .filter((row) => row.kind !== "")
-      .map((row) => ({
-        kind: row.kind as "THEORY" | "PRACTICAL" | "INTERNAL",
-        maxMarks: Number(row.maxMarks),
-        passMarks: Number(row.passMarks),
-      }));
-    const kinds = components.map((row) => row.kind);
-    if (new Set(kinds).size !== kinds.length) {
-      setError("root", {
-        message: "Each component kind may appear only once.",
-      });
-      return;
-    }
-    for (const row of components) {
-      if (!Number.isFinite(row.maxMarks) || row.maxMarks <= 0) {
-        setError("root", {
-          message: "Enter a positive max for each used row.",
-        });
-        return;
-      }
-      if (!Number.isFinite(row.passMarks) || row.passMarks < 0) {
-        setError("root", { message: "Enter a valid pass for each used row." });
-        return;
-      }
-      if (row.passMarks >= row.maxMarks) {
-        setError("root", { message: "Pass must be less than max." });
-        return;
-      }
-    }
+  const onSubmit = async (values: paperComponentsType) => {
     const result = await withMinimumLoad(
-      savePaperComponents({ components, paperId: paper.id }),
+      savePaperComponents({ components: values.components, paperId: paper.id }),
     );
     if (!result.ok) {
       if (result.errors.root) {
@@ -969,101 +1058,160 @@ const ComponentsDialog = ({
             onSubmit={handleSubmit(onSubmit)}
             noValidate
             className="flex flex-col gap-4">
-            {[0, 1, 2].map((index) => (
+            {fields.length === 0 ?
+              <p className="text-muted-foreground text-sm">
+                No components. Saving clears components and the paper total
+                stands alone.
+              </p>
+            : null}
+            {fields.map((slot, index) => (
               <div
-                key={index}
+                key={slot.id}
                 className="grid grid-cols-1 gap-3 rounded-xl border px-3 py-3 sm:grid-cols-3">
                 <Controller
-                  name={`slots.${index}.kind` as never}
+                  name={`components.${index}.kind`}
                   control={control}
-                  render={({ field, fieldState }) => (
-                    <Field data-invalid={fieldState.invalid}>
-                      <FieldLabel htmlFor={`${paper.id}-kind-${index}`}>
-                        Kind {index + 1}
-                      </FieldLabel>
-                      <NativeSelect
-                        id={`${paper.id}-kind-${index}`}
-                        value={String(field.value ?? "")}
-                        onChange={field.onChange}
-                        onBlur={field.onBlur}
-                        aria-invalid={fieldState.invalid}>
-                        <NativeSelectOption value="">None</NativeSelectOption>
-                        {componentKindNames.map((kind) => (
-                          <NativeSelectOption
-                            key={kind}
-                            value={kind}>
-                            {kind}
-                          </NativeSelectOption>
-                        ))}
-                      </NativeSelect>
-                      <FieldError errors={[fieldState.error]} />
-                    </Field>
-                  )}
+                  render={({ field, fieldState }) => {
+                    const showError =
+                      fieldState.invalid &&
+                      (fieldState.isTouched || isSubmitted);
+                    return (
+                      <Field data-invalid={showError}>
+                        <FieldLabel htmlFor={`${paper.id}-kind-${index}`}>
+                          Kind {index + 1}
+                        </FieldLabel>
+                        <NativeSelect
+                          id={`${paper.id}-kind-${index}`}
+                          value={field.value}
+                          onChange={field.onChange}
+                          onBlur={field.onBlur}
+                          aria-invalid={showError}>
+                          {componentKindNames.map((kind) => (
+                            <NativeSelectOption
+                              key={kind}
+                              value={kind}>
+                              {kind}
+                            </NativeSelectOption>
+                          ))}
+                        </NativeSelect>
+                        {showError ?
+                          <FieldError errors={[fieldState.error]} />
+                        : null}
+                      </Field>
+                    );
+                  }}
                 />
                 <Controller
-                  name={`slots.${index}.maxMarks` as never}
+                  name={`components.${index}.maxMarks`}
                   control={control}
-                  render={({ field, fieldState }) => (
-                    <Field data-invalid={fieldState.invalid}>
-                      <FieldLabel htmlFor={`${paper.id}-max-${index}`}>
-                        Max
-                      </FieldLabel>
-                      <Input
-                        id={`${paper.id}-max-${index}`}
-                        type="number"
-                        min={0}
-                        step="0.01"
-                        value={
-                          typeof field.value === "number" ? field.value : ""
-                        }
-                        onChange={(event) =>
-                          field.onChange(Number(event.target.value))
-                        }
-                        onBlur={field.onBlur}
-                        aria-invalid={fieldState.invalid}
-                      />
-                      <FieldError errors={[fieldState.error]} />
-                    </Field>
-                  )}
+                  render={({ field, fieldState }) => {
+                    const showError =
+                      fieldState.invalid &&
+                      (fieldState.isTouched || isSubmitted);
+                    return (
+                      <Field data-invalid={showError}>
+                        <FieldLabel htmlFor={`${paper.id}-max-${index}`}>
+                          Max
+                        </FieldLabel>
+                        <Input
+                          id={`${paper.id}-max-${index}`}
+                          type="number"
+                          min={0}
+                          step="0.01"
+                          value={
+                            (
+                              typeof field.value === "number" &&
+                              Number.isFinite(field.value)
+                            ) ?
+                              field.value
+                            : ""
+                          }
+                          onChange={(event) =>
+                            field.onChange(toNumberOrNaN(event.target.value))
+                          }
+                          onBlur={field.onBlur}
+                          aria-invalid={showError}
+                        />
+                        {showError ?
+                          <FieldError errors={[fieldState.error]} />
+                        : null}
+                      </Field>
+                    );
+                  }}
                 />
                 <Controller
-                  name={`slots.${index}.passMarks` as never}
+                  name={`components.${index}.passMarks`}
                   control={control}
-                  render={({ field, fieldState }) => (
-                    <Field data-invalid={fieldState.invalid}>
-                      <FieldLabel htmlFor={`${paper.id}-pass-${index}`}>
-                        Pass
-                      </FieldLabel>
-                      <Input
-                        id={`${paper.id}-pass-${index}`}
-                        type="number"
-                        min={0}
-                        step="0.01"
-                        value={
-                          typeof field.value === "number" ? field.value : ""
-                        }
-                        onChange={(event) =>
-                          field.onChange(Number(event.target.value))
-                        }
-                        onBlur={field.onBlur}
-                        aria-invalid={fieldState.invalid}
-                      />
-                      <FieldError errors={[fieldState.error]} />
-                    </Field>
-                  )}
+                  render={({ field, fieldState }) => {
+                    const showError =
+                      fieldState.invalid &&
+                      (fieldState.isTouched || isSubmitted);
+                    return (
+                      <Field data-invalid={showError}>
+                        <FieldLabel htmlFor={`${paper.id}-pass-${index}`}>
+                          Pass
+                        </FieldLabel>
+                        <Input
+                          id={`${paper.id}-pass-${index}`}
+                          type="number"
+                          min={0}
+                          step="0.01"
+                          value={
+                            (
+                              typeof field.value === "number" &&
+                              Number.isFinite(field.value)
+                            ) ?
+                              field.value
+                            : ""
+                          }
+                          onChange={(event) =>
+                            field.onChange(toNumberOrNaN(event.target.value))
+                          }
+                          onBlur={field.onBlur}
+                          aria-invalid={showError}
+                        />
+                        {showError ?
+                          <FieldError errors={[fieldState.error]} />
+                        : null}
+                      </Field>
+                    );
+                  }}
                 />
+                <div className="flex items-end">
+                  <Button
+                    onClick={() => remove(index)}
+                    type="button"
+                    variant="outline"
+                    size="sm">
+                    Remove
+                  </Button>
+                </div>
               </div>
             ))}
+            <div className="flex flex-wrap gap-2">
+              <Button
+                disabled={fields.length >= 3}
+                onClick={() =>
+                  append({
+                    kind: componentKindNames[fields.length] ?? "THEORY",
+                    maxMarks: Number.NaN,
+                    passMarks: Number.NaN,
+                  })
+                }
+                type="button"
+                variant="outline"
+                size="sm">
+                Add component
+              </Button>
+            </div>
             <p className="text-muted-foreground text-xs">
-              Leave unused rows on None. Each kind once. Example Class 10
-              Science 100 equals theory 70 and practical 30.
+              Each kind once. Example Class 10 Science 100 equals theory 70 and
+              practical 30. Totals must match the paper max and pass exactly.
             </p>
             {errors.root ?
-              <p
-                role="alert"
-                className="bg-destructive/10 text-destructive rounded-lg px-3.5 py-2.5 text-[13.5px] leading-relaxed">
-                {errors.root.message}
-              </p>
+              <Alert variant="destructive">
+                <AlertDescription>{errors.root.message}</AlertDescription>
+              </Alert>
             : null}
             <DialogFooter>
               <Button

@@ -192,6 +192,64 @@ const requireAttendanceMarker = async (input: {
   return { actor, session };
 };
 
+const requireAttendanceWriter = async (input: {
+  classId: string;
+  sectionId: string;
+  yearId: string;
+}): Promise<{
+  actor: { email: string; id: string; role: string | null | undefined };
+  session: Awaited<ReturnType<typeof requireSession>>;
+}> => {
+  const session = await requireSession();
+  const { active } = await getFreshRoleContext(session.user.id);
+  const actor = {
+    email: session.user.email,
+    id: session.user.id,
+    role: session.user.role ?? null,
+  };
+  await checkWardConflict({
+    classId: input.classId,
+    sectionId: input.sectionId,
+    userId: session.user.id,
+    yearId: input.yearId,
+  });
+  // Separation of duties: a decider (manage-curriculum) never marks.
+  // The Vice Principal holds manage-attendance without manage-curriculum.
+  if (active && can(active, "academic:manage-curriculum")) {
+    await logAudit({
+      action: "permission-deny",
+      actor,
+      after: {
+        active: active ?? null,
+        blocked: true,
+        classId: input.classId,
+        reason: "attendance-writer-denied",
+        sectionId: input.sectionId,
+      },
+      before: null,
+      entity: "attendance-record",
+      entityId: null,
+    });
+    throw new ForbiddenError("academic:manage-attendance");
+  }
+  if (active && can(active, "academic:manage-attendance")) {
+    return { actor, session };
+  }
+  const section = await prisma.section.findUnique({
+    where: { id: input.sectionId },
+  });
+  if (section && section.classTeacherId === session.user.id) {
+    return { actor, session };
+  }
+  await assertTeacherScope({
+    classId: input.classId,
+    sectionId: input.sectionId,
+    userId: session.user.id,
+    yearId: input.yearId,
+  });
+  return { actor, session };
+};
+
 export type AttendanceMarkResult =
   { ok: true; marked: number } | { errors: Record<string, string>; ok: false };
 
@@ -232,7 +290,7 @@ export const markAttendanceDay = async (
       ok: false,
     };
   }
-  const { actor } = await requireAttendanceMarker({
+  const { actor } = await requireAttendanceWriter({
     classId: data.classId,
     sectionId: data.sectionId,
     yearId: data.yearId,
@@ -566,10 +624,11 @@ export const requestAttendanceException = async (
 ): Promise<AttendanceExceptionResult> => {
   const session = await requireSession();
   const { active } = await getFreshRoleContext(session.user.id);
+  // Separation of duties: the recommender marks but never decides.
   if (
     !active ||
-    (!can(active, "academic:manage-attendance") &&
-      !can(active, "academic:manage-curriculum"))
+    !can(active, "academic:manage-attendance") ||
+    can(active, "academic:manage-curriculum")
   ) {
     await logAudit({
       action: "permission-deny",
@@ -746,6 +805,33 @@ export const requestBackdateReopen = async (input: {
     userId: session.user.id,
     yearId: input.yearId,
   });
+  // Separation of duties: a decider never files the request they approve.
+  const { active } = await getFreshRoleContext(session.user.id);
+  if (active && can(active, "academic:manage-curriculum")) {
+    await logAudit({
+      action: "permission-deny",
+      actor: {
+        email: session.user.email,
+        id: session.user.id,
+        role: session.user.role,
+      },
+      after: {
+        active: active ?? null,
+        blocked: true,
+        reason: "attendance-backdate-request-denied",
+      },
+      before: null,
+      entity: "approval",
+      entityId: null,
+    });
+    return {
+      errors: {
+        reason:
+          "Only the Vice Principal can request a backdate reopen. The Principal decides it in Approvals.",
+      },
+      ok: false,
+    };
+  }
   const approvalId = await createApprovalRequest({
     action: "attendance_backdate_reopen",
     payload: {

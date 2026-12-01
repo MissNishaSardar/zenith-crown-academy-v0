@@ -7,6 +7,7 @@ import { getAcademicsTrail } from "@/lib/dashboard-nav";
 import prisma from "@/lib/dbClient/prisma";
 import { resolveCurrentYear } from "@/lib/academicYear";
 import { requirePermission } from "@/server/guards";
+import { firstParam, parseListPage } from "@/lib/search-params";
 
 export const metadata: Metadata = {
   title: "Calendar",
@@ -41,9 +42,6 @@ const typeLabels: Record<TypeKey, string> = {
   WORKING_SATURDAY: "Working Saturday",
 };
 
-const firstParam = (value: string | string[] | undefined): string =>
-  Array.isArray(value) ? (value[0] ?? "") : (value ?? "");
-
 const isSortKey = (value: string): value is SortKey =>
   (sortKeys as readonly string[]).includes(value);
 
@@ -54,9 +52,6 @@ const CalendarPage = async ({ searchParams }: PageProps) => {
   await requirePermission("academic:view");
   const raw = await searchParams;
   const search = firstParam(raw.search).trim().slice(0, 100);
-  const parsedPage = Number.parseInt(firstParam(raw.page), 10);
-  const requestedPage =
-    Number.isFinite(parsedPage) && parsedPage >= 1 ? parsedPage : 1;
   const sortParam = firstParam(raw.sort);
   const sort: SortKey = isSortKey(sortParam) ? sortParam : "date";
   const dir = firstParam(raw.dir) === "desc" ? "desc" : "asc";
@@ -97,8 +92,7 @@ const CalendarPage = async ({ searchParams }: PageProps) => {
   }
 
   const total = await prisma.workingDay.count({ where });
-  const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
-  const page = Math.min(requestedPage, totalPages);
+  const { page, totalPages } = parseListPage(raw, total, PAGE_SIZE);
 
   const days = await prisma.workingDay.findMany({
     include: { year: { select: { name: true } } },

@@ -475,11 +475,9 @@ const TimetableGrid = ({
         </AlertDescription>
       </Alert>
       {moveError ?
-        <p
-          role="alert"
-          className="bg-destructive/10 text-destructive rounded-lg px-3.5 py-2.5 text-[13.5px] leading-relaxed">
-          {moveError}
-        </p>
+        <Alert variant="destructive">
+          <AlertDescription>{moveError}</AlertDescription>
+        </Alert>
       : null}
       <DndContext
         id="timetable-grid"
@@ -634,18 +632,14 @@ const TimetableGrid = ({
               />
             </div>
             {rootError ?
-              <p
-                role="alert"
-                className="bg-destructive/10 text-destructive rounded-lg px-3.5 py-2.5 text-[13.5px] leading-relaxed">
-                {rootError}
-              </p>
+              <Alert variant="destructive">
+                <AlertDescription>{rootError}</AlertDescription>
+              </Alert>
             : null}
             {errors.root ?
-              <p
-                role="alert"
-                className="bg-destructive/10 text-destructive rounded-lg px-3.5 py-2.5 text-[13.5px] leading-relaxed">
-                {errors.root.message}
-              </p>
+              <Alert variant="destructive">
+                <AlertDescription>{errors.root.message}</AlertDescription>
+              </Alert>
             : null}
             <DialogFooter>
               <Button
@@ -748,11 +742,9 @@ const TimetableGrid = ({
               )}
             />
             {coverErrors.root ?
-              <p
-                role="alert"
-                className="bg-destructive/10 text-destructive rounded-lg px-3.5 py-2.5 text-[13.5px] leading-relaxed">
-                {coverErrors.root.message}
-              </p>
+              <Alert variant="destructive">
+                <AlertDescription>{coverErrors.root.message}</AlertDescription>
+              </Alert>
             : null}
             {coverMessage ?
               <p className="text-muted-foreground text-sm">{coverMessage}</p>

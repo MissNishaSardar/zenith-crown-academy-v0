@@ -18,6 +18,7 @@ import { formatHundredths } from "@/lib/zodSchema";
 import prisma from "@/lib/dbClient/prisma";
 import { getFreshRoleContext, requirePermission } from "@/server/guards";
 import { getWorkingDayDenominator } from "@/server/academics/attendanceActions";
+import { firstParam } from "@/lib/search-params";
 
 export const metadata: Metadata = {
   title: "Marks",
@@ -31,9 +32,6 @@ type SearchParams = {
 type PageProps = {
   searchParams: Promise<SearchParams>;
 };
-
-const firstParam = (value: string | string[] | undefined): string =>
-  Array.isArray(value) ? (value[0] ?? "") : (value ?? "");
 
 const ACTIVE_ENROLLMENT = ["ENROLLED", "PROMOTED", "REPEATED"] as const;
 
@@ -49,7 +47,6 @@ const MarksPage = async ({ searchParams }: PageProps) => {
   const exams = await prisma.exam.findMany({
     include: { year: { select: { name: true } } },
     orderBy: [{ startDate: "desc" }, { id: "asc" }],
-    select: undefined,
   });
   const examOptions = exams.map((exam) => ({
     id: exam.id,

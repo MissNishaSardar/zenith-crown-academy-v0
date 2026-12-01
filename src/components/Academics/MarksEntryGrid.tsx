@@ -5,9 +5,12 @@ import { Loader2Icon } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
 import { Controller, useFieldArray, useForm } from "react-hook-form";
+import type { Control } from "react-hook-form";
 import { z } from "zod";
 
 import { Button } from "@/components/shadcnui/button";
+import { Alert, AlertDescription } from "@/components/shadcnui/alert";
+import { Empty, EmptyHeader, EmptyTitle } from "@/components/shadcnui/empty";
 import { Badge } from "@/components/shadcnui/badge";
 import { Card, CardContent } from "@/components/shadcnui/card";
 import {
@@ -26,6 +29,7 @@ import {
 } from "@/components/shadcnui/native-select";
 import { withMinimumLoad } from "@/lib/auth/withMinimumLoad";
 import { notifyError, notifyInfo, notifySuccess } from "@/lib/toast";
+import type { marksEntryType } from "@/lib/zodSchema";
 import {
   applyMarksApproval,
   decideMarksApproval,
@@ -105,14 +109,14 @@ const ScoreInput = ({
   paperId,
   disabled,
 }: {
-  control: never;
+  control: Control<GridForm>;
   disabled: boolean;
   index: number;
   name: "theoryMarks" | "practicalMarks" | "internalMarks" | "totalMarks";
   paperId: string;
 }) => (
   <Controller
-    name={`rows.${index}.${name}` as never}
+    name={`rows.${index}.${name}`}
     control={control}
     render={({ field, fieldState }) => (
       <Field data-invalid={fieldState.invalid}>
@@ -186,7 +190,7 @@ const MarksEntryGrid = ({
 
   const onSave = async (values: GridForm) => {
     setFeedback(null);
-    const payload = {
+    const payload: marksEntryType = {
       paperId: paper.id,
       rows: values.rows.map((row) => {
         if (row.state !== "SCORED") {
@@ -236,7 +240,7 @@ const MarksEntryGrid = ({
       ].filter((value) => value !== null);
       if (
         numbers.some(
-          (value) => value === null || !Number.isFinite(value as number),
+          (value) => typeof value !== "number" || !Number.isFinite(value),
         )
       ) {
         setFeedback("Enter valid numbers with at most 2 decimals.");
@@ -258,7 +262,7 @@ const MarksEntryGrid = ({
         return;
       }
     }
-    const result = await withMinimumLoad(saveMarksEntry(payload as never));
+    const result = await withMinimumLoad(saveMarksEntry(payload));
     if (!result.ok) {
       const message =
         result.errors.root ?? "Could not save these marks. Try again.";
@@ -499,7 +503,7 @@ const MarksEntryGrid = ({
                         {kinds.includes("THEORY") && (
                           <TableCell>
                             <ScoreInput
-                              control={control as never}
+                              control={control}
                               disabled={!editable}
                               index={index}
                               name="theoryMarks"
@@ -510,7 +514,7 @@ const MarksEntryGrid = ({
                         {kinds.includes("PRACTICAL") && (
                           <TableCell>
                             <ScoreInput
-                              control={control as never}
+                              control={control}
                               disabled={!editable}
                               index={index}
                               name="practicalMarks"
@@ -521,7 +525,7 @@ const MarksEntryGrid = ({
                         {kinds.includes("INTERNAL") && (
                           <TableCell>
                             <ScoreInput
-                              control={control as never}
+                              control={control}
                               disabled={!editable}
                               index={index}
                               name="internalMarks"
@@ -532,7 +536,7 @@ const MarksEntryGrid = ({
                       </>
                     : <TableCell>
                         <ScoreInput
-                          control={control as never}
+                          control={control}
                           disabled={!editable}
                           index={index}
                           name="totalMarks"
@@ -542,7 +546,7 @@ const MarksEntryGrid = ({
                     }
                     <TableCell>
                       <Controller
-                        name={`rows.${index}.state` as never}
+                        name={`rows.${index}.state`}
                         control={control}
                         render={({ field: stateField, fieldState }) => (
                           <Field data-invalid={fieldState.invalid}>
@@ -577,28 +581,32 @@ const MarksEntryGrid = ({
           </Table>
         </div>
         {rows.length === 0 ?
-          <p className="text-muted-foreground text-sm">
-            No students in scope for this paper. Check enrollment and stream
-            picks. Check unenrolled queue on Enrollments page.
-          </p>
+          <Empty className="border-0 p-6">
+            <EmptyHeader>
+              <EmptyTitle>
+                No students in scope for this paper. Check enrollment and stream
+                picks. Check unenrolled queue on Enrollments page.
+              </EmptyTitle>
+            </EmptyHeader>
+          </Empty>
         : !hasDraft ?
-          <p className="text-muted-foreground text-sm">
-            No draft marks left to submit. All rows are locked or approved.
-          </p>
+          <Empty className="border-0 p-6">
+            <EmptyHeader>
+              <EmptyTitle>
+                No draft marks left to submit. All rows are locked or approved.
+              </EmptyTitle>
+            </EmptyHeader>
+          </Empty>
         : null}
         {errors.root ?
-          <p
-            role="alert"
-            className="bg-destructive/10 text-destructive rounded-lg px-3.5 py-2.5 text-[13.5px] leading-relaxed">
-            {errors.root.message}
-          </p>
+          <Alert variant="destructive">
+            <AlertDescription>{errors.root.message}</AlertDescription>
+          </Alert>
         : null}
         {feedback ?
-          <p
-            role="alert"
-            className="bg-destructive/10 text-destructive rounded-lg px-3.5 py-2.5 text-[13.5px] leading-relaxed">
-            {feedback}
-          </p>
+          <Alert variant="destructive">
+            <AlertDescription>{feedback}</AlertDescription>
+          </Alert>
         : null}
         <div className="flex flex-wrap gap-2">
           <span className="flex flex-col gap-1">

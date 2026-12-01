@@ -8,6 +8,7 @@ import { Controller, useForm } from "react-hook-form";
 import { z } from "zod";
 
 import { Button } from "@/components/shadcnui/button";
+import { Alert, AlertDescription } from "@/components/shadcnui/alert";
 import DatePickerField from "@/components/Layout/DatePickerField";
 import { Badge } from "@/components/shadcnui/badge";
 import { Card, CardContent } from "@/components/shadcnui/card";
@@ -166,13 +167,13 @@ const LeaveWorkspace = ({
         const existing = staffAttendance.find(
           (row) => row.staffId === option.id,
         );
-        const status =
+        const status: (typeof staffAttendanceStatusNames)[number] =
           (
             existing?.status === "LEAVE" ||
             existing?.status === "ON_DUTY" ||
             existing?.status === "PRESENT"
           ) ?
-            existing.status
+            (existing.status as (typeof staffAttendanceStatusNames)[number])
           : "PRESENT";
         return { staffId: option.id, status };
       }),
@@ -188,13 +189,13 @@ const LeaveWorkspace = ({
         const existing = staffAttendance.find(
           (row) => row.staffId === option.id,
         );
-        const status =
+        const status: (typeof staffAttendanceStatusNames)[number] =
           (
             existing?.status === "LEAVE" ||
             existing?.status === "ON_DUTY" ||
             existing?.status === "PRESENT"
           ) ?
-            existing.status
+            (existing.status as (typeof staffAttendanceStatusNames)[number])
           : "PRESENT";
         return { staffId: option.id, status };
       }),
@@ -448,11 +449,9 @@ const LeaveWorkspace = ({
                 )}
               />
               {errors.root ?
-                <p
-                  role="alert"
-                  className="bg-destructive/10 text-destructive rounded-lg px-3.5 py-2.5 text-[13.5px] leading-relaxed">
-                  {errors.root.message}
-                </p>
+                <Alert variant="destructive">
+                  <AlertDescription>{errors.root.message}</AlertDescription>
+                </Alert>
               : null}
               <Button
                 type="submit"
@@ -503,11 +502,11 @@ const LeaveWorkspace = ({
               onSubmit={handleStaffSubmit(onMarkStaff)}
               noValidate>
               {staffErrors.rows?.message ?
-                <p
-                  role="alert"
-                  className="bg-destructive/10 text-destructive mb-3 rounded-lg px-3.5 py-2.5 text-[13.5px] leading-relaxed">
-                  {staffErrors.rows.message}
-                </p>
+                <Alert variant="destructive">
+                  <AlertDescription>
+                    {staffErrors.rows.message}
+                  </AlertDescription>
+                </Alert>
               : null}
               <div className="overflow-hidden rounded-xl border">
                 <Table className="min-w-[560px]">
@@ -590,12 +589,12 @@ const LeaveWorkspace = ({
                 </Table>
               </div>
               {hasUncoveredLeave ?
-                <p
-                  role="alert"
-                  className="bg-destructive/10 text-destructive mt-3 rounded-lg px-3.5 py-2.5 text-[13.5px] leading-relaxed">
-                  Leave with no approval on file blocks save. Approve the
-                  request first.
-                </p>
+                <Alert variant="destructive">
+                  <AlertDescription>
+                    Leave with no approval on file blocks save. Approve the
+                    request first.
+                  </AlertDescription>
+                </Alert>
               : null}
               <Button
                 type="submit"
