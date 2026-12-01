@@ -1,16 +1,25 @@
 "use client";
 
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 
 import type { Route } from "next";
-import { getCoreRowModel, useLegacyTable } from "@tanstack/react-table/legacy";
-import { legacyCreateColumnHelper } from "@tanstack/react-table/legacy";
+import {
+  getCoreRowModel,
+  getPaginationRowModel,
+  useLegacyTable,
+} from "@tanstack/react-table/legacy";
+import {
+  legacyCreateColumnHelper,
+  type LegacyColumnDef,
+} from "@tanstack/react-table/legacy";
 import { Button, buttonVariants } from "@/components/shadcnui/button";
+import { Empty, EmptyHeader, EmptyTitle } from "@/components/shadcnui/empty";
 import { Badge } from "@/components/shadcnui/badge";
 import { Card, CardContent } from "@/components/shadcnui/card";
 import { cn } from "@/lib/utils";
 import DataTable, {
+  DataTablePagination,
   DataTableSortButton,
 } from "@/components/DataTable/DataTable";
 import { Input } from "@/components/shadcnui/input";
@@ -66,7 +75,8 @@ const BandLedgerTable = ({
   sort,
   yearId,
 }: BandLedgerTableProps) => {
-  const columns = [
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any -- TanStack v9 column union mixes string, boolean, and number accessors, any TValue is the documented table wiring type
+  const columns: LegacyColumnDef<ClassOverviewRow, any>[] = [
     columnHelper.accessor("name", {
       cell: ({ getValue }) => <span className="font-medium">{getValue()}</span>,
       header: ({ column }) => (
@@ -189,13 +199,28 @@ const BandLedgerTable = ({
     }),
   ];
 
+  const [pageIndex, setPageIndex] = useState(0);
+  const [prevGroupKey, setPrevGroupKey] = useState(group.band);
+  if (prevGroupKey !== group.band) {
+    setPrevGroupKey(group.band);
+    setPageIndex(0);
+  }
+  const pageSize = 10;
+  const totalPages = Math.max(1, Math.ceil(group.rows.length / pageSize));
+
   const table = useLegacyTable({
     autoResetPageIndex: false,
     columns,
     data: group.rows,
     getCoreRowModel: getCoreRowModel(),
+    getPaginationRowModel: getPaginationRowModel(),
     getRowId: (row) => row.id,
     manualSorting: true,
+    onPaginationChange: (updater) => {
+      const current = { pageIndex, pageSize };
+      const next = typeof updater === "function" ? updater(current) : updater;
+      setPageIndex(next.pageIndex);
+    },
     onSortingChange: (updater) => {
       const current = [{ desc: dir === "desc", id: sort }];
       const next = typeof updater === "function" ? updater(current) : updater;
@@ -207,6 +232,7 @@ const BandLedgerTable = ({
       onSortChange(first.id, first.desc ? "desc" : "asc");
     },
     state: {
+      pagination: { pageIndex, pageSize },
       sorting: [{ desc: dir === "desc", id: sort }],
     },
   });
@@ -229,6 +255,15 @@ const BandLedgerTable = ({
           emptyMessage="No classes match these filters."
           minWidthClass="min-w-[880px]"
           table={table}
+        />
+        <DataTablePagination
+          onNext={() =>
+            setPageIndex((prev) => Math.min(totalPages - 1, prev + 1))
+          }
+          onPrevious={() => setPageIndex((prev) => Math.max(0, prev - 1))}
+          page={pageIndex + 1}
+          pageLabel={`Showing ${table.getRowModel().rows.length} of ${group.rows.length} records. Page ${pageIndex + 1} of ${totalPages}.`}
+          totalPages={totalPages}
         />
       </div>
     </section>
@@ -264,28 +299,31 @@ const ClassesList = ({
     (searchParams.get("needsSetup") ?? (initialNeedsSetup ? "1" : null)) ===
     "1";
 
-  const buildParams = (overrides?: {
-    band?: string;
-    dir?: string | null;
-    needsSetup?: boolean;
-    searchValue?: string;
-    sort?: string | null;
-  }): URLSearchParams => {
-    const params = new URLSearchParams();
-    const searchValue = overrides?.searchValue ?? search;
-    if (searchValue.trim()) params.set("search", searchValue.trim());
-    const nextBand = overrides?.band ?? band;
-    if (nextBand !== "all") params.set("band", nextBand);
-    const nextNeedsSetup = overrides?.needsSetup ?? needsSetupActive;
-    if (nextNeedsSetup) params.set("needsSetup", "1");
-    const nextSort = overrides?.sort ?? sort;
-    const nextDir = overrides?.dir ?? dir;
-    if (nextSort !== "order" || nextDir !== "asc") {
-      params.set("sort", nextSort);
-      params.set("dir", nextDir);
-    }
-    return params;
-  };
+  const buildParams = useCallback(
+    (overrides?: {
+      band?: string;
+      dir?: string | null;
+      needsSetup?: boolean;
+      searchValue?: string;
+      sort?: string | null;
+    }): URLSearchParams => {
+      const params = new URLSearchParams();
+      const searchValue = overrides?.searchValue ?? search;
+      if (searchValue.trim()) params.set("search", searchValue.trim());
+      const nextBand = overrides?.band ?? band;
+      if (nextBand !== "all") params.set("band", nextBand);
+      const nextNeedsSetup = overrides?.needsSetup ?? needsSetupActive;
+      if (nextNeedsSetup) params.set("needsSetup", "1");
+      const nextSort = overrides?.sort ?? sort;
+      const nextDir = overrides?.dir ?? dir;
+      if (nextSort !== "order" || nextDir !== "asc") {
+        params.set("sort", nextSort);
+        params.set("dir", nextDir);
+      }
+      return params;
+    },
+    [band, dir, needsSetupActive, search, sort],
+  );
 
   useEffect(() => {
     if (search.trim() === urlSearch) return;
@@ -294,8 +332,7 @@ const ClassesList = ({
       router.replace(`${pathname}?${params.toString()}` as Route);
     }, 500);
     return () => clearTimeout(timer);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [search, urlSearch, pathname, router]);
+  }, [search, urlSearch, pathname, router, buildParams]);
 
   const handleSortChange = (nextSort: string, nextDir: string) => {
     const params = buildParams({ dir: nextDir, sort: nextSort });
@@ -371,9 +408,11 @@ const ClassesList = ({
       {total === 0 ?
         <Card>
           <CardContent>
-            <p className="text-muted-foreground text-sm">
-              No classes match these filters.
-            </p>
+            <Empty className="border-0 p-6">
+              <EmptyHeader>
+                <EmptyTitle>No classes match these filters.</EmptyTitle>
+              </EmptyHeader>
+            </Empty>
           </CardContent>
         </Card>
       : <div className="flex flex-col gap-6">

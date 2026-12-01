@@ -10,6 +10,7 @@ import DataTable, {
   DataTableSortButton,
 } from "@/components/DataTable/DataTable";
 import { Badge } from "@/components/shadcnui/badge";
+import { Progress } from "@/components/shadcnui/progress";
 
 export type AdmissionStudentRow = {
   admissionNo: string;
@@ -95,12 +96,11 @@ const studentColumns = studentHelper.columns([
             Needs attention
           </Badge>
         : null}
-        <span className="bg-muted mt-1 block h-1.5 w-24 overflow-hidden rounded-full">
-          <span
-            className="bg-primary block h-full rounded-full"
-            style={{ width: `${row.original.percentVerified}%` }}
-          />
-        </span>
+        <Progress
+          aria-label={`${row.original.verified} of ${row.original.total} verified`}
+          className="mt-1 w-24"
+          value={row.original.percentVerified}
+        />
       </span>
     ),
     header: "Checklist",
@@ -172,6 +172,7 @@ const AdmissionsDataTable = ({
     },
   });
 
+  // Paging is unnecessary here because approvals are capped at 10 rows for this preview.
   const approvalTable = useLegacyTable({
     columns: approvalColumns,
     data: approvalRows,

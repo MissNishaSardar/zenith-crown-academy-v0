@@ -8,6 +8,7 @@ import { Controller, useForm } from "react-hook-form";
 import { z } from "zod";
 
 import { Button } from "@/components/shadcnui/button";
+import { Alert, AlertDescription } from "@/components/shadcnui/alert";
 import { Badge } from "@/components/shadcnui/badge";
 import {
   Dialog,
@@ -167,11 +168,9 @@ const SubmissionGradeForm = ({
               )}
             />
             {errors.root ?
-              <p
-                role="alert"
-                className="bg-destructive/10 text-destructive rounded-lg px-3.5 py-2.5 text-[13.5px] leading-relaxed">
-                {errors.root.message}
-              </p>
+              <Alert variant="destructive">
+                <AlertDescription>{errors.root.message}</AlertDescription>
+              </Alert>
             : null}
             <DialogFooter>
               <Button
@@ -312,11 +311,9 @@ const AssignmentSubmitForm = ({
         />
       </Field>
       {errors.root ?
-        <p
-          role="alert"
-          className="bg-destructive/10 text-destructive rounded-lg px-3.5 py-2.5 text-[13.5px] leading-relaxed">
-          {errors.root.message}
-        </p>
+        <Alert variant="destructive">
+          <AlertDescription>{errors.root.message}</AlertDescription>
+        </Alert>
       : null}
       <div className="flex justify-end">
         <Button

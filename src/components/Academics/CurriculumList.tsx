@@ -27,7 +27,10 @@ import type { Route } from "next";
 import Link from "next/link";
 import { Badge } from "@/components/shadcnui/badge";
 import { Button } from "@/components/shadcnui/button";
+import { Alert, AlertDescription } from "@/components/shadcnui/alert";
+import { Empty, EmptyHeader, EmptyTitle } from "@/components/shadcnui/empty";
 import { Card, CardContent } from "@/components/shadcnui/card";
+import { Progress } from "@/components/shadcnui/progress";
 import {
   Dialog,
   DialogContent,
@@ -585,11 +588,9 @@ const CurriculumUnitDialog = ({
               )}
             />
             {errors.root ?
-              <p
-                role="alert"
-                className="bg-destructive/10 text-destructive rounded-lg px-3.5 py-2.5 text-[13.5px] leading-relaxed">
-                {errors.root.message}
-              </p>
+              <Alert variant="destructive">
+                <AlertDescription>{errors.root.message}</AlertDescription>
+              </Alert>
             : null}
             <DialogFooter>
               <Button
@@ -861,11 +862,9 @@ const CurriculumMinimumDialog = ({
               />
             </div>
             {errors.root ?
-              <p
-                role="alert"
-                className="bg-destructive/10 text-destructive rounded-lg px-3.5 py-2.5 text-[13.5px] leading-relaxed">
-                {errors.root.message}
-              </p>
+              <Alert variant="destructive">
+                <AlertDescription>{errors.root.message}</AlertDescription>
+              </Alert>
             : null}
             <DialogFooter>
               <Button
@@ -1185,11 +1184,9 @@ const LockedEditDialog = ({
               )}
             />
             {errors.root ?
-              <p
-                role="alert"
-                className="bg-destructive/10 text-destructive rounded-lg px-3.5 py-2.5 text-[13.5px] leading-relaxed">
-                {errors.root.message}
-              </p>
+              <Alert variant="destructive">
+                <AlertDescription>{errors.root.message}</AlertDescription>
+              </Alert>
             : null}
             <DialogFooter>
               <Button
@@ -1253,11 +1250,9 @@ const LockedEditDialog = ({
               />
             </Field>
             {feedback ?
-              <p
-                role="alert"
-                className="bg-destructive/10 text-destructive rounded-lg px-3.5 py-2.5 text-[13.5px] leading-relaxed">
-                {feedback}
-              </p>
+              <Alert variant="destructive">
+                <AlertDescription>{feedback}</AlertDescription>
+              </Alert>
             : null}
           </div>
           <DialogFooter>
@@ -1455,12 +1450,15 @@ const GroupCard = ({
             </span>
           </div>
           <div className="flex items-center gap-2">
-            <div className="bg-muted h-2 w-28 overflow-hidden rounded-full">
-              <div
-                className={below ? "h-2 bg-amber-500" : "h-2 bg-emerald-500"}
-                style={{ width: `${percent}%` }}
-              />
-            </div>
+            <Progress
+              aria-label={`${group.current} of ${group.required} units`}
+              className={
+                below ?
+                  "w-28 [&_[data-slot=progress-indicator]]:bg-amber-500"
+                : "w-28 [&_[data-slot=progress-indicator]]:bg-emerald-500"
+              }
+              value={percent}
+            />
             <span className="text-muted-foreground text-xs whitespace-nowrap">
               {`${group.current} of ${group.required} units`}
             </span>
@@ -1480,11 +1478,9 @@ const GroupCard = ({
           </p>
         : null}
         {error ?
-          <p
-            role="alert"
-            className="bg-destructive/10 text-destructive rounded-lg px-3.5 py-2.5 text-[13.5px] leading-relaxed">
-            {error}
-          </p>
+          <Alert variant="destructive">
+            <AlertDescription>{error}</AlertDescription>
+          </Alert>
         : null}
         <DndContext
           id={`curriculum-${group.key}`}
@@ -1542,6 +1538,7 @@ const GroupCard = ({
   );
 };
 
+// Plan note: DataTable sort plus paging does not fit because rows reorder via dnd, so cards are used.
 const CurriculumList = ({
   canRequest,
   canWrite,
@@ -1636,11 +1633,9 @@ const CurriculumList = ({
   return (
     <div className="flex flex-col gap-4">
       {truncated ?
-        <p
-          role="alert"
-          className="bg-destructive/10 text-destructive rounded-lg px-3.5 py-2.5 text-[13.5px] leading-relaxed">
-          {`Showing first ${groups.reduce((sum, group) => sum + group.units.length, 0)} of ${totalCount} units. Narrow filters to see the rest.`}
-        </p>
+        <Alert variant="destructive">
+          <AlertDescription>{`Showing first ${groups.reduce((sum, group) => sum + group.units.length, 0)} of ${totalCount} units. Narrow filters to see the rest.`}</AlertDescription>
+        </Alert>
       : null}
       <div className="flex flex-wrap items-center justify-end gap-2">
         <CurriculumMinimumDialog
@@ -1817,10 +1812,14 @@ const CurriculumList = ({
       {groups.length === 0 ?
         <Card>
           <CardContent>
-            <p className="text-muted-foreground text-sm">
-              No curriculum units match these filters. Try clearing filters or
-              adding a unit.
-            </p>
+            <Empty className="border-0 p-6">
+              <EmptyHeader>
+                <EmptyTitle>
+                  No curriculum units match these filters. Try clearing filters
+                  or adding a unit.
+                </EmptyTitle>
+              </EmptyHeader>
+            </Empty>
           </CardContent>
         </Card>
       : <div className="flex flex-col gap-4">

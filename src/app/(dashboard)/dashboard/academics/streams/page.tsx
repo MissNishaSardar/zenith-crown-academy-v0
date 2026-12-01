@@ -7,6 +7,7 @@ import { getAcademicsTrail } from "@/lib/dashboard-nav";
 import { can } from "@/lib/auth/permissions";
 import prisma from "@/lib/dbClient/prisma";
 import { getFreshRoleContext, requirePermission } from "@/server/guards";
+import { firstParam, parseListPage } from "@/lib/search-params";
 
 export const metadata: Metadata = {
   title: "Streams",
@@ -30,9 +31,6 @@ const sortKeys = ["name", "createdAt"] as const;
 
 type SortKey = (typeof sortKeys)[number];
 
-const firstParam = (value: string | string[] | undefined): string =>
-  Array.isArray(value) ? (value[0] ?? "") : (value ?? "");
-
 const isSortKey = (value: string): value is SortKey =>
   (sortKeys as readonly string[]).includes(value);
 
@@ -43,9 +41,6 @@ const StreamsPage = async ({ searchParams }: PageProps) => {
   const raw = await searchParams;
   const search = firstParam(raw.search).trim().slice(0, 100);
   const classParam = firstParam(raw.classId);
-  const parsedPage = Number.parseInt(firstParam(raw.page), 10);
-  const requestedPage =
-    Number.isFinite(parsedPage) && parsedPage >= 1 ? parsedPage : 1;
   const sortParam = firstParam(raw.sort);
   const sort: SortKey = isSortKey(sortParam) ? sortParam : "name";
   const dir = firstParam(raw.dir) === "desc" ? "desc" : "asc";
@@ -71,8 +66,7 @@ const StreamsPage = async ({ searchParams }: PageProps) => {
   }
 
   const total = await prisma.stream.count({ where });
-  const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
-  const page = Math.min(requestedPage, totalPages);
+  const { page, totalPages } = parseListPage(raw, total, PAGE_SIZE);
 
   const streams = await prisma.stream.findMany({
     orderBy: [{ [sort]: dir }, { id: "asc" }],

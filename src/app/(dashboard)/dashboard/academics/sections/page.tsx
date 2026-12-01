@@ -7,6 +7,7 @@ import { getAcademicsTrail } from "@/lib/dashboard-nav";
 import prisma from "@/lib/dbClient/prisma";
 import { resolveCurrentYear } from "@/lib/academicYear";
 import { requirePermission } from "@/server/guards";
+import { firstParam, parseListPage } from "@/lib/search-params";
 
 export const metadata: Metadata = {
   title: "Sections",
@@ -27,18 +28,12 @@ type PageProps = {
   searchParams: Promise<SearchParams>;
 };
 
-const firstParam = (value: string | string[] | undefined): string =>
-  Array.isArray(value) ? (value[0] ?? "") : (value ?? "");
-
 const SectionsPage = async ({ searchParams }: PageProps) => {
   await requirePermission("academic:view");
   const raw = await searchParams;
   const search = firstParam(raw.search).trim().slice(0, 40);
   const yearParam = firstParam(raw.yearId);
   const classParam = firstParam(raw.classId);
-  const parsedPage = Number.parseInt(firstParam(raw.page), 10);
-  const requestedPage =
-    Number.isFinite(parsedPage) && parsedPage >= 1 ? parsedPage : 1;
   const sortParam = firstParam(raw.sort);
   const sort =
     sortParam === "capacity" || sortParam === "name" ? sortParam : "name";
@@ -72,8 +67,7 @@ const SectionsPage = async ({ searchParams }: PageProps) => {
   }
 
   const total = await prisma.section.count({ where });
-  const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
-  const page = Math.min(requestedPage, totalPages);
+  const { page, totalPages } = parseListPage(raw, total, PAGE_SIZE);
 
   const sections = await prisma.section.findMany({
     include: {

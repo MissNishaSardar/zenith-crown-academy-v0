@@ -358,6 +358,7 @@ export type StudentLoginResult = {
 export const provisionStudentLogin = async (
   studentId: string,
   actorId: string,
+  classOrderOverride?: number,
 ): Promise<StudentLoginResult> => {
   const student = await prisma.studentProfile.findUnique({
     include: { class: { select: { order: true } } },
@@ -377,7 +378,8 @@ export const provisionStudentLogin = async (
       username: linked?.username ?? null,
     };
   }
-  if (!isEligibleForStudentLogin(student.class.order)) {
+  const order = classOrderOverride ?? student.class.order;
+  if (!isEligibleForStudentLogin(order)) {
     return { created: false, email: null, userId: null, username: null };
   }
   const baseEmail = buildStudentEmail(student.admissionNo).toLowerCase();
@@ -493,7 +495,7 @@ export const provisionStudentLogin = async (
     action: "invite-create",
     actor: { id: actorId },
     after: {
-      classOrder: student.class.order,
+      classOrder: classOrderOverride ?? student.class.order,
       email,
       role: "student",
       studentId: student.id,

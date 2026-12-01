@@ -2,6 +2,7 @@
 
 import { usePathname, useRouter } from "next/navigation";
 
+import type { Route } from "next";
 import { getCoreRowModel, useLegacyTable } from "@tanstack/react-table/legacy";
 import { legacyCreateColumnHelper } from "@tanstack/react-table/legacy";
 import DataTable, {
@@ -110,7 +111,7 @@ const EnrollmentsDataTable = ({
         params.set("dir", first.desc ? "desc" : "asc");
       }
       params.set("page", "1");
-      router.replace(`${pathname}?${params.toString()}`);
+      router.replace(`${pathname}?${params.toString()}` as Route);
     },
     pageCount: totalPages,
     state: {
@@ -122,7 +123,7 @@ const EnrollmentsDataTable = ({
   const goPage = (nextPage: number) => {
     const params = new URLSearchParams(window.location.search);
     params.set("page", String(nextPage));
-    router.replace(`${pathname}?${params.toString()}`);
+    router.replace(`${pathname}?${params.toString()}` as Route);
   };
 
   return (

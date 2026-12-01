@@ -14,6 +14,7 @@ import prisma from "@/lib/dbClient/prisma";
 import { parseRoleNames } from "@/lib/auth/permissions";
 import { SYSTEM_CURRICULUM_FLOOR } from "@/lib/zodSchema";
 import { getFreshRoleContext, requirePermission } from "@/server/guards";
+import { firstParam } from "@/lib/search-params";
 
 export const metadata: Metadata = {
   title: "Curriculum",
@@ -31,9 +32,6 @@ type SearchParams = {
 type PageProps = {
   searchParams: Promise<SearchParams>;
 };
-
-const firstParam = (value: string | string[] | undefined): string =>
-  Array.isArray(value) ? (value[0] ?? "") : (value ?? "");
 
 const statusOptions = ["all", "below", "meeting", "locked", "school"] as const;
 

@@ -15,6 +15,7 @@ import { resolveCurrentYear } from "@/lib/academicYear";
 import prisma from "@/lib/dbClient/prisma";
 import { getChecklistProgress } from "@/lib/zodSchema";
 import { requirePermission } from "@/server/guards";
+import { firstParam, parseListPage } from "@/lib/search-params";
 
 export const metadata: Metadata = {
   title: "Admissions",
@@ -35,9 +36,6 @@ type SearchParams = {
 type PageProps = {
   searchParams: Promise<SearchParams>;
 };
-
-const firstParam = (value: string | string[] | undefined): string =>
-  Array.isArray(value) ? (value[0] ?? "") : (value ?? "");
 
 const statusOptions = ["PENDING", "ACTIVE", "INACTIVE"] as const;
 
@@ -63,9 +61,6 @@ const AdmissionsPage = async ({ searchParams }: PageProps) => {
     : "PENDING";
   const yearParamRaw = firstParam(raw.yearId);
   const classParam = firstParam(raw.classId);
-  const parsedPage = Number.parseInt(firstParam(raw.page), 10);
-  const requestedPage =
-    Number.isFinite(parsedPage) && parsedPage >= 1 ? parsedPage : 1;
   const sortParam = firstParam(raw.sort);
   const sort = sortParam === "admissionNo" ? "admissionNo" : "createdAt";
   const dir = firstParam(raw.dir) === "asc" ? "asc" : "desc";
@@ -116,8 +111,7 @@ const AdmissionsPage = async ({ searchParams }: PageProps) => {
   }
 
   const total = await prisma.studentProfile.count({ where });
-  const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
-  const page = Math.min(requestedPage, totalPages);
+  const { page, totalPages } = parseListPage(raw, total, PAGE_SIZE);
 
   const students = await prisma.studentProfile.findMany({
     include: {

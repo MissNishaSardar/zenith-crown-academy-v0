@@ -431,6 +431,26 @@ export const createEnrollment = async (
     rollNo: parsed.data.rollNo.trim(),
     streamId: parsed.data.streamId?.trim() || null,
   };
+  if (data.status === "PROMOTED") {
+    await logAudit({
+      action: "promotion-direct-blocked",
+      actor,
+      after: {
+        blocked: true,
+        reason: "use-promotion-run",
+        status: data.status,
+      },
+      before: null,
+      entity: "enrollment",
+      entityId: null,
+    });
+    return {
+      errors: {
+        status: "Promoted status comes only from a promotion run apply.",
+      },
+      ok: false,
+    };
+  }
   const check = await validatePlacement(data);
   if (!check.ok) {
     return { errors: check.errors, ok: false };
@@ -576,6 +596,26 @@ export const updateEnrollment = async (
     rollNo: parsed.data.rollNo.trim(),
     streamId: parsed.data.streamId?.trim() || null,
   };
+  if (data.status === "PROMOTED") {
+    await logAudit({
+      action: "promotion-direct-blocked",
+      actor,
+      after: {
+        blocked: true,
+        reason: "use-promotion-run",
+        status: data.status,
+      },
+      before: null,
+      entity: "enrollment",
+      entityId: target.id,
+    });
+    return {
+      errors: {
+        status: "Promoted status comes only from a promotion run apply.",
+      },
+      ok: false,
+    };
+  }
   const check = await validatePlacement(data, target.id);
   if (!check.ok) {
     return { errors: check.errors, ok: false };
@@ -761,7 +801,7 @@ export const requestWithdrawal = async (input: {
 const executeTransferCore = async (
   approvalId: string,
   actorId: string,
-  db: typeof prisma = prisma,
+  db: Prisma.TransactionClient = prisma,
 ) => {
   const approval = await db.approvalRequest.findUnique({
     where: { id: approvalId },
@@ -847,7 +887,7 @@ const executeTransferCore = async (
 const executeWithdrawalCore = async (
   approvalId: string,
   actorId: string,
-  db: typeof prisma = prisma,
+  db: Prisma.TransactionClient = prisma,
 ) => {
   const approval = await db.approvalRequest.findUnique({
     where: { id: approvalId },

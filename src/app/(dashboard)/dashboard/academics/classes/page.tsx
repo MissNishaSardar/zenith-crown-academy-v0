@@ -8,6 +8,7 @@ import { getAcademicsTrail } from "@/lib/dashboard-nav";
 import { resolveCurrentYear } from "@/lib/academicYear";
 import prisma from "@/lib/dbClient/prisma";
 import { requirePermission } from "@/server/guards";
+import { firstParam } from "@/lib/search-params";
 
 export const metadata: Metadata = {
   title: "Classes",
@@ -52,9 +53,6 @@ const tableSortKeys = [
 ] as const;
 
 type TableSortKey = (typeof tableSortKeys)[number];
-
-const firstParam = (value: string | string[] | undefined): string =>
-  Array.isArray(value) ? (value[0] ?? "") : (value ?? "");
 
 const isTableSortKey = (value: string): value is TableSortKey =>
   (tableSortKeys as readonly string[]).includes(value);

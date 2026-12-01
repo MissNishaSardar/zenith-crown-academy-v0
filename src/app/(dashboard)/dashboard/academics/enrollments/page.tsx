@@ -18,6 +18,7 @@ import { can } from "@/lib/auth/permissions";
 import prisma from "@/lib/dbClient/prisma";
 import { enrollmentStatusNames } from "@/lib/zodSchema";
 import { getFreshRoleContext, requirePermission } from "@/server/guards";
+import { firstParam, parseListPage } from "@/lib/search-params";
 
 export const metadata: Metadata = {
   title: "Enrollments",
@@ -40,9 +41,6 @@ type PageProps = {
   searchParams: Promise<SearchParams>;
 };
 
-const firstParam = (value: string | string[] | undefined): string =>
-  Array.isArray(value) ? (value[0] ?? "") : (value ?? "");
-
 const EnrollmentsPage = async ({ searchParams }: PageProps) => {
   const session = await requirePermission("academic:manage-curriculum");
   const { active } = await getFreshRoleContext(session.user.id);
@@ -61,9 +59,6 @@ const EnrollmentsPage = async ({ searchParams }: PageProps) => {
     (enrollmentStatusNames as readonly string[]).includes(statusParam) ?
       statusParam
     : "all";
-  const parsedPage = Number.parseInt(firstParam(raw.page), 10);
-  const requestedPage =
-    Number.isFinite(parsedPage) && parsedPage >= 1 ? parsedPage : 1;
   const sortParam = firstParam(raw.sort);
   const sort = sortParam === "rollNo" ? "rollNo" : "createdAt";
   const dir = firstParam(raw.dir) === "asc" ? "asc" : "desc";
@@ -145,8 +140,7 @@ const EnrollmentsPage = async ({ searchParams }: PageProps) => {
   if (clauses.length > 0) where.AND = clauses;
 
   const total = await prisma.enrollment.count({ where });
-  const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
-  const page = Math.min(requestedPage, totalPages);
+  const { page, totalPages } = parseListPage(raw, total, PAGE_SIZE);
 
   const enrollments = await prisma.enrollment.findMany({
     include: {
