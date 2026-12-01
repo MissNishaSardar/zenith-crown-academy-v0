@@ -3,6 +3,7 @@ import Link from "next/link";
 
 import AuthCard from "@/components/Auth/AuthCard";
 import ResetPasswordForm from "@/components/Auth/ResetPasswordForm";
+import { Alert, AlertDescription } from "@/components/shadcnui/alert";
 import {
   displayLogoPath,
   displaySchoolName,
@@ -35,12 +36,12 @@ const ResetPasswordPage = async ({ searchParams }: ResetPasswordPageProps) => {
         logoSrc={logoSrc}
         schoolName={schoolName}
         description="This link is missing or expired.">
-        <p
-          role="alert"
-          className="text-destructive bg-destructive/10 rounded-lg px-3.5 py-2.5 text-[13.5px] leading-relaxed">
-          This reset link is invalid or expired. Request a new link from the
-          forgot password page.
-        </p>
+        <Alert variant="destructive">
+          <AlertDescription>
+            This reset link is invalid or expired. Request a new link from the
+            forgot password page.
+          </AlertDescription>
+        </Alert>
         <Link
           href="/forgot-password"
           className="bg-primary text-primary-foreground hover:bg-primary/90 mt-5 flex h-[50px] w-full items-center justify-center rounded-md text-[15px] font-extrabold">

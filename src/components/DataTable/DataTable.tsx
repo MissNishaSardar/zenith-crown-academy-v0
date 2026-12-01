@@ -2,7 +2,12 @@
 
 import { Fragment } from "react";
 import type { ReactNode } from "react";
-import type { Row, Table as TanStackTable } from "@tanstack/react-table";
+import type {
+  Row,
+  RowData,
+  Table as TanStackTable,
+} from "@tanstack/table-core";
+import type { LegacyFeatures } from "@tanstack/react-table/legacy";
 import { flexRender } from "@tanstack/react-table";
 import {
   ArrowDown,
@@ -27,16 +32,16 @@ import {
   TableRow,
 } from "@/components/shadcnui/table";
 
-type DataTableProps<TData> = {
+type DataTableProps<TData extends RowData> = {
   emptyMessage: string;
   isRowExpanded?: (rowId: string) => boolean;
   minWidthClass?: string;
   onRowToggle?: (rowId: string) => void;
-  renderExpandedRow?: (row: Row<TData>) => ReactNode | null;
-  table: TanStackTable<TData>;
+  renderExpandedRow?: (row: Row<LegacyFeatures, TData>) => ReactNode | null;
+  table: TanStackTable<LegacyFeatures, TData>;
 };
 
-const DataTable = <TData,>({
+const DataTable = <TData extends RowData>({
   emptyMessage,
   isRowExpanded,
   minWidthClass = "min-w-[680px]",

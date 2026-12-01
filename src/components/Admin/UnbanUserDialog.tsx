@@ -7,6 +7,7 @@ import { useEffect } from "react";
 import { useForm } from "react-hook-form";
 
 import { Button } from "@/components/shadcnui/button";
+import { Alert, AlertDescription } from "@/components/shadcnui/alert";
 import {
   Dialog,
   DialogContent,
@@ -86,11 +87,11 @@ const UnbanUserDialog = ({
           onSubmit={handleSubmit(onSubmit)}
           noValidate>
           {errors.root ?
-            <p
-              role="alert"
-              className="bg-destructive/10 text-destructive mt-4 rounded-lg px-3.5 py-2.5 text-[13.5px] leading-relaxed">
-              {errors.root.message}
-            </p>
+            <Alert
+              variant="destructive"
+              className="mt-4">
+              <AlertDescription>{errors.root.message}</AlertDescription>
+            </Alert>
           : null}
           <DialogFooter className="mt-5">
             <Button

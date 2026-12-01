@@ -5,6 +5,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { useState } from "react";
 
 import { Field, FieldLabel } from "@/components/shadcnui/field";
+import { Badge } from "@/components/shadcnui/badge";
 import {
   NativeSelect,
   NativeSelectOption,
@@ -36,9 +37,11 @@ const RoleSwitcher = ({ activeRole, storedRole }: RoleSwitcherProps) => {
   if (roles.length === 1) {
     const only = roles[0] ?? "student";
     return (
-      <span className="bg-secondary text-secondary-foreground w-fit rounded-md px-2 py-0.5 text-xs font-semibold whitespace-nowrap">
+      <Badge
+        variant="secondary"
+        className="w-fit whitespace-nowrap">
         {roleLabels[only]}
-      </span>
+      </Badge>
     );
   }
 

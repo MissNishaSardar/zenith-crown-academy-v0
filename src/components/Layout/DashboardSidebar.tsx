@@ -6,6 +6,8 @@ import { usePathname } from "next/navigation";
 import { useState } from "react";
 import { BookOpen, ChevronDown } from "lucide-react";
 
+import type { Route } from "next";
+
 import {
   ACADEMICS_APPROVALS_HREF,
   ACADEMICS_LABEL,
@@ -153,7 +155,7 @@ const SidebarNav = ({
   if (collapsed) {
     const landingActive = isActiveHref(ACADEMICS_OVERVIEW_HREF);
     const renderIconLink = (
-      href: string,
+      href: Route,
       label: string,
       Icon: typeof BookOpen,
       isActive: boolean,

@@ -8,6 +8,7 @@ import { Controller, useForm } from "react-hook-form";
 
 import { Button } from "@/components/shadcnui/button";
 import { Checkbox } from "@/components/shadcnui/checkbox";
+import { Alert, AlertDescription } from "@/components/shadcnui/alert";
 import {
   Field,
   FieldError,
@@ -142,11 +143,11 @@ const LoginForm = () => {
         </a>
       </div>
       {errors.root ?
-        <p
-          role="alert"
-          className="text-destructive bg-destructive/10 mt-4 rounded-lg px-3.5 py-2.5 text-[13.5px] leading-relaxed">
-          {errors.root.message}
-        </p>
+        <Alert
+          variant="destructive"
+          className="mt-4">
+          <AlertDescription>{errors.root.message}</AlertDescription>
+        </Alert>
       : null}
       <Button
         type="submit"

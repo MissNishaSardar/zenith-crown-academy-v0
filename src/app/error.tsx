@@ -1,10 +1,11 @@
 "use client";
 
+import { useEffect } from "react";
 import Link from "next/link";
 import { TriangleAlertIcon } from "lucide-react";
 
 import AuthCard from "@/components/Auth/AuthCard";
-import { buttonVariants } from "@/components/shadcnui/button";
+import { Button, buttonVariants } from "@/components/shadcnui/button";
 import {
   FALLBACK_LOGO_PATH,
   FALLBACK_SCHOOL_NAME,
@@ -12,11 +13,15 @@ import {
 import { cn } from "@/lib/utils";
 
 type ErrorProps = {
-  error: unknown;
-  retry: () => void;
+  error: Error & { digest?: string };
+  reset: () => void;
 };
 
-const Error = ({ retry }: ErrorProps) => {
+const ErrorPage = ({ error, reset }: ErrorProps) => {
+  useEffect(() => {
+    console.error(error);
+  }, [error]);
+
   return (
     <AuthCard
       title="Something went wrong on our side"
@@ -28,15 +33,12 @@ const Error = ({ retry }: ErrorProps) => {
           <TriangleAlertIcon className="size-3.5" />
           Error
         </span>
-        <button
+        <Button
           type="button"
-          onClick={retry}
-          className={cn(
-            buttonVariants({ variant: "default" }),
-            "h-[50px] w-full text-[15px] font-extrabold",
-          )}>
+          onClick={reset}
+          className="h-[50px] w-full text-[15px] font-extrabold">
           Try again
-        </button>
+        </Button>
         <Link
           href="/"
           className={cn(
@@ -50,4 +52,4 @@ const Error = ({ retry }: ErrorProps) => {
   );
 };
 
-export default Error;
+export default ErrorPage;

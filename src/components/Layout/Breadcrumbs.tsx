@@ -2,13 +2,7 @@
 
 import Link from "next/link";
 import type { Route } from "next";
-import {
-  createContext,
-  Fragment,
-  useContext,
-  useEffect,
-  useState,
-} from "react";
+import { createContext, Fragment, useContext, useState } from "react";
 import type { ReactNode } from "react";
 
 import {
@@ -46,20 +40,20 @@ const BreadcrumbProvider = ({ children }: { children: ReactNode }) => {
 
 const BreadcrumbTrail = ({ items }: { items: BreadcrumbItem[] }) => {
   const { setItems } = useBreadcrumbs();
-  const serialized = JSON.stringify(items);
-
-  useEffect(() => {
-    setItems(JSON.parse(serialized) as BreadcrumbItem[]);
-  }, [serialized, setItems]);
-
-  return null;
+  const [prevKey, setPrevKey] = useState("");
+  const key = items.map((item) => `${item.label}|${item.href ?? ""}`).join("~");
+  if (prevKey !== key) {
+    setPrevKey(key);
+    setItems(items);
+  }
+  return <Fragment />;
 };
 
 const Breadcrumbs = () => {
   const { items } = useBreadcrumbs();
 
   if (items.length === 0) {
-    return null;
+    return <Fragment />;
   }
 
   return (

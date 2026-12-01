@@ -3,7 +3,7 @@
 import { Loader2Icon } from "lucide-react";
 import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 import type { ReactNode } from "react";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 
 import { Button } from "@/components/shadcnui/button";
 import { authClient } from "@/lib/auth-client";
@@ -39,6 +39,14 @@ type DashboardShellProps = {
   sidebarSchoolName: string;
   pendingApprovals?: number;
   pendingLeave?: number;
+  initialNotices?: {
+    body: string;
+    createdAt: string;
+    id: string;
+    title: string;
+    type: string;
+  }[];
+  initialUnreadCount?: number;
   initialImpersonatedBy?: string | null | undefined;
   initialImpersonatedName?: string | null | undefined;
 };
@@ -51,6 +59,7 @@ const LegacyImpersonationBanner = ({
   initialImpersonatedName?: string | null | undefined;
 }) => {
   const { data } = authClient.useSession();
+  const router = useRouter();
   const [isStopping, setIsStopping] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -81,7 +90,8 @@ const LegacyImpersonationBanner = ({
       setError(result.errors.root ?? "Could not stop impersonation.");
       return;
     }
-    window.location.assign("/dashboard");
+    router.push("/dashboard");
+    router.refresh();
   };
 
   return (
@@ -129,6 +139,8 @@ const DashboardShell = ({
   sidebarSchoolName,
   pendingApprovals = 0,
   pendingLeave = 0,
+  initialNotices = [],
+  initialUnreadCount = 0,
   initialImpersonatedBy,
   initialImpersonatedName,
 }: DashboardShellProps) => {
@@ -192,6 +204,8 @@ const DashboardShell = ({
             userEmail={userEmail}
             userImage={userImage}
             userName={userName}
+            initialNotices={initialNotices}
+            initialUnreadCount={initialUnreadCount}
             onOpenMobile={onOpenMobile}
             onToggle={onToggle}
           />

@@ -33,6 +33,7 @@ const Header = async () => {
             height={561}
             priority
             unoptimized
+            // Dynamic uploads cannot be optimized, so unoptimized stays.
             className="h-9 w-auto shrink-0"
           />
           <span className="font-heading text-foreground min-w-0 truncate text-base leading-none font-bold tracking-tight sm:text-lg">

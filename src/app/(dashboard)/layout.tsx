@@ -8,6 +8,7 @@ import { LayoutProps } from "@/lib/types";
 import { can } from "@/lib/auth/permissions";
 import prisma from "@/lib/dbClient/prisma";
 import { requireSession } from "@/server/guards";
+import { getHeaderNotices } from "@/server/academics/noticeActions";
 
 const DashboardRootLayout = async ({ children }: LayoutProps) => {
   const session = await requireSession();
@@ -26,6 +27,22 @@ const DashboardRootLayout = async ({ children }: LayoutProps) => {
         impersonatedBy?: string | null | undefined;
       }
     )?.impersonatedBy ?? null;
+  let initialNotices: {
+    body: string;
+    createdAt: string;
+    id: string;
+    title: string;
+    type: string;
+  }[] = [];
+  let initialUnreadCount = 0;
+  try {
+    const header = await getHeaderNotices();
+    initialNotices = header.notices;
+    initialUnreadCount = header.unreadCount;
+  } catch {
+    initialNotices = [];
+    initialUnreadCount = 0;
+  }
   return (
     <DashboardShell
       userEmail={session.user.email}
@@ -36,6 +53,8 @@ const DashboardRootLayout = async ({ children }: LayoutProps) => {
       sidebarSchoolName={displaySchoolName(branding)}
       pendingApprovals={pendingApprovals}
       pendingLeave={pendingLeave}
+      initialNotices={initialNotices}
+      initialUnreadCount={initialUnreadCount}
       initialImpersonatedBy={impersonatedBy}
       initialImpersonatedName={session.user.name}>
       {children}
