@@ -6,6 +6,7 @@ import { useEffect, useState } from "react";
 import type { Route } from "next";
 import { getCoreRowModel, useLegacyTable } from "@tanstack/react-table/legacy";
 import { Button } from "@/components/shadcnui/button";
+import { Alert, AlertDescription } from "@/components/shadcnui/alert";
 import { Badge } from "@/components/shadcnui/badge";
 import { Card, CardContent } from "@/components/shadcnui/card";
 import DataTable, {
@@ -211,11 +212,11 @@ const YearsList = ({
   return (
     <div className="flex flex-col gap-4">
       {staleCurrent ?
-        <p
-          role="alert"
-          className="bg-destructive/10 text-destructive rounded-lg px-3.5 py-2.5 text-[13.5px] leading-relaxed">
-          CURRENT year does not contain today. Ask principal to roll over.
-        </p>
+        <Alert variant="destructive">
+          <AlertDescription>
+            CURRENT year does not contain today. Ask principal to roll over.
+          </AlertDescription>
+        </Alert>
       : null}
       {currentYear && rolloverTargets.length > 0 ?
         <Card>
@@ -282,11 +283,11 @@ const YearsList = ({
             to CURRENT.
           </p>
           {rolloverError ?
-            <p
-              role="alert"
-              className="text-destructive px-4 pb-4 text-sm">
-              {rolloverError}
-            </p>
+            <div className="px-4 pb-4">
+              <Alert variant="destructive">
+                <AlertDescription>{rolloverError}</AlertDescription>
+              </Alert>
+            </div>
           : null}
         </Card>
       : null}

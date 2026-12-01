@@ -3,9 +3,11 @@ import type { Metadata } from "next";
 import { BreadcrumbTrail } from "@/components/Layout/Breadcrumbs";
 import PageHeader from "@/components/Layout/PageHeader";
 import YearsList from "@/components/Academics/YearsList";
+import CloneYearCard from "@/components/Academics/CloneYearCard";
 import { getAcademicsTrail } from "@/lib/dashboard-nav";
 import prisma from "@/lib/dbClient/prisma";
 import { getFreshRoleContext, requirePermission } from "@/server/guards";
+import { firstParam, parseListPage } from "@/lib/search-params";
 
 export const metadata: Metadata = {
   title: "Academic years",
@@ -35,9 +37,6 @@ const sortKeys = [
 
 type SortKey = (typeof sortKeys)[number];
 
-const firstParam = (value: string | string[] | undefined): string =>
-  Array.isArray(value) ? (value[0] ?? "") : (value ?? "");
-
 const isSortKey = (value: string): value is SortKey =>
   (sortKeys as readonly string[]).includes(value);
 
@@ -54,9 +53,6 @@ const YearsPage = async ({ searchParams }: PageProps) => {
     (statusOptions as readonly string[]).includes(statusParam) ?
       statusParam
     : "all";
-  const parsedPage = Number.parseInt(firstParam(raw.page), 10);
-  const requestedPage =
-    Number.isFinite(parsedPage) && parsedPage >= 1 ? parsedPage : 1;
   const sortParam = firstParam(raw.sort);
   const sort: SortKey = isSortKey(sortParam) ? sortParam : "createdAt";
   const dir = firstParam(raw.dir) === "desc" ? "desc" : "asc";
@@ -74,8 +70,7 @@ const YearsPage = async ({ searchParams }: PageProps) => {
   }
 
   const total = await prisma.academicYear.count({ where });
-  const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
-  const page = Math.min(requestedPage, totalPages);
+  const { page, totalPages } = parseListPage(raw, total, PAGE_SIZE);
 
   const years = await prisma.academicYear.findMany({
     orderBy: [{ [sort]: dir }, { id: "asc" }],
@@ -99,12 +94,21 @@ const YearsPage = async ({ searchParams }: PageProps) => {
     status: year.status,
   }));
 
+  const yearOptions = await prisma.academicYear.findMany({
+    orderBy: [{ name: "asc" }],
+    select: { id: true, name: true, status: true },
+  });
+
   return (
     <div className="flex flex-1 flex-col gap-6">
       <BreadcrumbTrail items={getAcademicsTrail("Academic years")} />
       <PageHeader
         subtitle="Setup and lifecycle for academic years"
         title="Academic years"
+      />
+      <CloneYearCard
+        canClone={canRollover}
+        years={yearOptions}
       />
       <YearsList
         canRollover={canRollover}
